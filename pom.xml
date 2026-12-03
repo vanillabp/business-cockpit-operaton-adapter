@@ -13,7 +13,7 @@
 
   <groupId>io.vanillabp.businesscockpit</groupId>
   <artifactId>businesscockpit-operaton-adapter-parent</artifactId>
-  <version>0.9.0-SNAPSHOT</version>
+  <version>1.0.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>VanillaBP Business Cockpit adapter for Operaton</name>
   <description>Business Cockpit integration for Operaton, built as a VanillaBP 2 extension.</description>
@@ -48,9 +48,15 @@
     <operaton-adapter.version>2.0.0-SNAPSHOT</operaton-adapter.version>
     <!-- the Business Cockpit itself: extensions-commons is the platform-neutral half of
          this extension and is consumed as a published artifact, never copied -->
-    <business-cockpit.version>0.9.0-SNAPSHOT</business-cockpit.version>
-    <spring-boot.version>4.1.2</spring-boot.version>
-    <quarkus.version>3.40.1.2</quarkus.version>
+    <business-cockpit.version>1.0.0-SNAPSHOT</business-cockpit.version>
+    <spring-boot.version>4.1.3</spring-boot.version>
+    <quarkus.version>3.40.2</quarkus.version>
+    <!-- The H2 version the Quarkus modules test with. This repository imports the Spring
+         Boot BOM before the Quarkus BOM, so those modules would otherwise get Spring Boot's
+         older H2, and Quarkus refuses to start on an H2 older than the one its own BOM
+         names. Keep it at least at the H2 version of quarkus-bom. Running ahead of Quarkus
+         does no harm, because Quarkus only checks for "at least". -->
+    <h2.version.quarkus>2.5.252</h2.version.quarkus>
     <!-- where the build stops, the same number in every VanillaBP repository -->
     <coverage.threshold.spring-boot>85</coverage.threshold.spring-boot>
     <coverage.threshold.quarkus>85</coverage.threshold.quarkus>
@@ -260,7 +266,7 @@
       <plugin>
         <groupId>com.diffplug.spotless</groupId>
         <artifactId>spotless-maven-plugin</artifactId>
-        <version>3.11.0</version>
+        <version>3.12.0</version>
         <configuration>
           <pom>
             <includes>
@@ -343,10 +349,11 @@
           brings the adapter SPI and its platform integration along on purpose. Banning them
           transitively would ban the adapter this extension plugs into.
           The Spring Boot module still declares the Spring Boot integration and takes it out
-          of the ban in its own POM, which says why. See DECISIONS.pending/2191.md. -->
+          of the ban in its own POM, which says why. See decision 21 in the Camunda 7 extension's
+          DECISIONS.md. -->
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
-        <version>3.5.0</version>
+        <version>3.7.0</version>
         <executions>
           <execution>
             <id>an-extension-depends-on-the-extension-spi-alone</id>
