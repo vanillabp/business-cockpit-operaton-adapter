@@ -24,15 +24,6 @@ name: Nightly build
 # comment too, and the issue stays open until somebody closes it. The same pattern as the
 # nightly release-line matrix of business-cockpit-camunda8-adapter.
 "on":
-  schedule:
-    # A crooked minute, because GitHub's queue is longest on the hour, and not the minute of
-    # the release-line matrix of the Camunda 8 adapter (23:47 UTC) or of the nightly build
-    # of business-cockpit (00:29 UTC), of the adapter for Camunda 7 (00:53 UTC) or of the
-    # adapter for the Process Engine API (01:17 UTC), so the five do not ask at the same
-    # moment. It asks before the chain check of business-cockpit (02:13 UTC), so the chain
-    # check usually reads tonight's result. GitHub starts a scheduled run hours late at
-    # times, and the result is still there in the morning.
-    - cron: "41 1 * * *"
   workflow_dispatch:
 permissions:
   contents: read
