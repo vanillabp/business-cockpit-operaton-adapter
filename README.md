@@ -26,7 +26,7 @@ extension SPI of `adapter-platform-integration`, on the cockpit's `extensions-co
 [VanillaBP Operaton adapter](https://github.com/vanillabp/operaton-adapter). All of them are still
 snapshots, so this repository is one too.
 
-It was tested with `io.vanillabp:operaton-adapter` 2.0.0-SNAPSHOT, which brings Operaton 2.2.0.
+It was tested with `io.vanillabp:operaton-adapter` 2.0.1-SNAPSHOT, which brings Operaton 2.2.0.
 This extension pins no Operaton version of its own. The engine comes with the adapter, so the two
 always use the same Operaton (decision 2 in the repository's [`DECISIONS.md`](./DECISIONS.md)).
 
