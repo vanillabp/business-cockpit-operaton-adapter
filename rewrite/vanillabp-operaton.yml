@@ -286,3 +286,18 @@ recipeList:
       caseSensitive: true
       regex: true
       filePattern: '**/*.java;**/pom.xml;**/*.yaml;**/*.properties;**/*.json'
+  # The same for the form 'decision 3 in this repository's DECISIONS.md'. The word between
+  # 'this' and 'repository's' may be a line break, which stays where it is.
+  - org.openrewrite.text.FindAndReplace:
+      find: '([Dd]ecisions?\s+(?:\*|//|#)?\s*\d{1,3}(?:(?:,|,? and| or)\s+(?:\*|//|#)?\s*\d{1,3})*\s+(?:\*|//|#)?\s*in\s+(?:\*|//|#)?\s*)this(\s+(?:\*|//|#)?\s*)repository''s(?=\s+(?:\*|//|#)?\s*(?:\{@code )?DECISIONS\.md)'
+      replace: $1the$2Camunda 7 extension's
+      caseSensitive: true
+      regex: true
+      filePattern: '**/*.java;**/pom.xml;**/*.yaml;**/*.properties;**/*.json'
+  # The same for the form 'decision 3 in DECISIONS.md', which names no repository at all.
+  - org.openrewrite.text.FindAndReplace:
+      find: '([Dd]ecisions?\s+(?:\*|//|#)?\s*\d{1,3}\s+(?:\*|//|#)?\s*in\s+(?:\*|//|#)?\s*)(\{@code )?DECISIONS\.md'
+      replace: $1the Camunda 7 extension's $2DECISIONS.md
+      caseSensitive: true
+      regex: true
+      filePattern: '**/*.java;**/pom.xml;**/*.yaml;**/*.properties;**/*.json'
