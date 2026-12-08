@@ -27,6 +27,22 @@
     <jacoco.agent/>
   </properties>
 
+  <!-- The gate belongs to neither platform, so it inherits no platform BOM, and the version
+       below is a pin of our own. It is the OLDER of the two versions which the Spring Boot BOM
+       and the Quarkus BOM manage. Raise it when the older of the two BOMs raises it, and only
+       then. Renovate leaves this file alone for that reason. See decision 22 in the
+       Camunda 7 extension's DECISIONS.md. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- Spring Boot manages 6.0.3, Quarkus 6.1.3 -->
+        <groupId>org.junit.jupiter</groupId>
+        <artifactId>junit-jupiter</artifactId>
+        <version>6.0.3</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency>
       <groupId>io.vanillabp</groupId>

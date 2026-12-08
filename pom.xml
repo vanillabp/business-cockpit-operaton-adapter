@@ -21,9 +21,9 @@
 
   <modules>
     <module>core</module>
+    <module>spring-boot-parent</module>
     <module>spring-boot</module>
-    <module>quarkus/runtime</module>
-    <module>quarkus/deployment</module>
+    <module>quarkus</module>
     <!-- last: it judges the reports the modules above produced -->
     <module>test-coverage-report</module>
   </modules>
@@ -40,23 +40,23 @@
     <version.java>21</version.java>
     <maven.compiler.release>21</maven.compiler.release>
     <jacoco.version>0.8.16</jacoco.version>
+    <!-- A pin of our own, although Spring Boot manages Lombok: the Quarkus BOM does not, in
+         all of Quarkus 3, and this root POM imports no platform BOM. The compiler's
+         annotationProcessorPaths below need a version in every module, the shared core and
+         the Quarkus modules included, so the version has to stand here. Keep it at the
+         version Spring Boot manages (4.1.3 manages 1.18.48). It stays until Quarkus 4 at the
+         earliest: it can go once the Quarkus BOM manages Lombok as well, and the compiler
+         takes the version from each module's dependencyManagement
+         (annotationProcessorPathsUseDepMgmt). See decision 22 in the Camunda 7 extension's DECISIONS.md. -->
     <lombok.version>1.18.48</lombok.version>
-    <adapter-platform.version>2.0.0-SNAPSHOT</adapter-platform.version>
+    <adapter-platform.version>2.0.1-SNAPSHOT</adapter-platform.version>
     <!-- the VanillaBP Operaton adapter this extension plugs into: it names the processing
          context the extension is wired with, and its engine is the one the extension adds its
          listeners to -->
-    <operaton-adapter.version>2.0.0-SNAPSHOT</operaton-adapter.version>
+    <operaton-adapter.version>2.0.1-SNAPSHOT</operaton-adapter.version>
     <!-- the Business Cockpit itself: extensions-commons is the platform-neutral half of
          this extension and is consumed as a published artifact, never copied -->
     <business-cockpit.version>1.0.0-SNAPSHOT</business-cockpit.version>
-    <spring-boot.version>4.1.3</spring-boot.version>
-    <quarkus.version>3.40.2</quarkus.version>
-    <!-- The H2 version the Quarkus modules test with. This repository imports the Spring
-         Boot BOM before the Quarkus BOM, so those modules would otherwise get Spring Boot's
-         older H2, and Quarkus refuses to start on an H2 older than the one its own BOM
-         names. Keep it at least at the H2 version of quarkus-bom. Running ahead of Quarkus
-         does no harm, because Quarkus only checks for "at least". -->
-    <h2.version.quarkus>2.5.252</h2.version.quarkus>
     <!-- where the build stops, the same number in every VanillaBP repository -->
     <coverage.threshold.spring-boot>85</coverage.threshold.spring-boot>
     <coverage.threshold.quarkus>85</coverage.threshold.quarkus>
@@ -67,20 +67,6 @@
 
   <dependencyManagement>
     <dependencies>
-      <dependency>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-dependencies</artifactId>
-        <version>${spring-boot.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>io.quarkus</groupId>
-        <artifactId>quarkus-bom</artifactId>
-        <version>${quarkus.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
       <!-- one place for every io.vanillabp coordinate of the Version 2 platform: the SPI an
            extension implements, the core runtime it reads its configuration from, the platform
            integrations the per-platform modules register with, and the test harness. The

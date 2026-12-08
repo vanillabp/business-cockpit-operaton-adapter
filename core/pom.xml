@@ -33,6 +33,37 @@
        CORE artifact of the VanillaBP Operaton adapter, and against nothing which exists only
        on Spring Boot or only on Quarkus. -->
 
+  <!-- This module is shared: the Spring Boot module and the Quarkus modules both use it. So it
+       inherits no platform BOM, and the versions below are pins of our own. Each one is the
+       OLDER of the two versions which the Spring Boot BOM and the Quarkus BOM manage, and the
+       code here uses only API which both versions have. The tests of each platform module
+       prove the code with the version of that platform. Checked against Spring Boot 4.1.3 and
+       Quarkus 3.40.2. Raise a version here when the older of the two BOMs raises it, and only
+       then. Renovate leaves this file alone for that reason. See decision 22 in the
+       Camunda 7 extension's DECISIONS.md. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <!-- Spring Boot manages 2.0.20, Quarkus 2.0.18 -->
+        <groupId>org.slf4j</groupId>
+        <artifactId>slf4j-api</artifactId>
+        <version>2.0.18</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 6.0.3, Quarkus 6.1.3 -->
+        <groupId>org.junit.jupiter</groupId>
+        <artifactId>junit-jupiter</artifactId>
+        <version>6.0.3</version>
+      </dependency>
+      <dependency>
+        <!-- Spring Boot manages 2.4.240, Quarkus 2.5.252 -->
+        <groupId>com.h2database</groupId>
+        <artifactId>h2</artifactId>
+        <version>2.4.240</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency>
       <groupId>io.vanillabp.businesscockpit</groupId>
