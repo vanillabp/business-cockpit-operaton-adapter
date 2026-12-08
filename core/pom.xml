@@ -61,6 +61,17 @@
         <artifactId>h2</artifactId>
         <version>2.4.240</version>
       </dependency>
+      <dependency>
+        <!-- Spring Boot manages 2.21.8, Quarkus 2.21.8. Both BOMs give all Jackson 2 modules
+             one version, and this module does the same, because a Jackson module refuses to
+             start next to a jackson-databind of another minor version. A BPMS engine can bring
+             such a module along: Operaton's DMN engine brings jackson-module-scala. -->
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>2.21.8</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
