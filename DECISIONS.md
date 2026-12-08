@@ -202,3 +202,31 @@ variable, so the builds go back to Maven Central without a push should GitHub Pa
 
 **Where it is referred to:** the addendum line of decision 7. `CONTRIBUTING.md` describes the
 same, and `.github/maven/settings.xml` and the workflows say it in their comments.
+
+### 9. One platform BOM per module, and no pin of what a platform BOM manages: decision 22 of the Camunda 7 extension holds here
+
+Decision 22 in the Camunda 7 extension's DECISIONS.md says it: a library which the Spring Boot BOM or
+the Quarkus BOM manages gets no version of ours, each platform module imports the BOM of its own
+platform and never both, and a pin of our own carries a comment which says why it is there and when it
+goes. The shared modules, `core` and the coverage gate, import no platform BOM and pin the older of
+the two versions the BOMs manage. Decision 1 makes that entry hold here, so its text is not copied.
+This entry says what it means for the files this repository writes itself.
+
+**The POMs come with the sync.** The root POM, `core`, `spring-boot`, `quarkus/*` and
+`test-coverage-report/*` are made from the Camunda 7 extension (decision 3). The parents
+`spring-boot-parent` and `quarkus/pom.xml`, the older-of-two pins in `core` and in the coverage gate,
+and the removal of `h2.version.quarkus` reach this repository with the sync which follows that change
+in the Camunda 7 extension. Nobody writes them here by hand.
+
+**`migration-tests` is a Spring Boot module.** It is this repository's own (decision 7). Once the
+sync brings `spring-boot-parent`, the module takes that POM as its parent, so it builds with the
+Spring Boot BOM alone. It pins the Camunda 7 adapter and the Camunda 7 extension, which no platform
+BOM manages, and nothing a platform BOM manages.
+
+**Renovate leaves the older-of-two pins alone.** Those versions move when the older of the two BOMs
+moves, never on their own. `renovate.json` turns Renovate off for `core/pom.xml` and
+`test-coverage-report/coverage-gate/pom.xml` already now, so the rule is in place when the sync
+brings the pins.
+
+**Where it is referred to:** the rule in `renovate.json`, and the comments in the POMs which the sync
+brings.

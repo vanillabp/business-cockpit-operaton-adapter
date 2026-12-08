@@ -14,6 +14,14 @@
       "description": "No Operaton version is pinned here, it comes with the Operaton adapter. Camunda is only in the test which runs next to Camunda 7, through the Camunda 7 adapter.",
       "matchPackageNames": ["/^org\\.operaton/", "/^io\\.camunda/", "/^org\\.camunda\\.bpm/"],
       "enabled": false
+    },
+    {
+      "description": "The modules which both platforms use take the older of the two versions which the Spring Boot BOM and the Quarkus BOM manage. Those versions move when the older BOM moves, never on their own, so Renovate leaves the files which hold them alone. The files come from the Business Cockpit extension for Camunda 7 by the sync. See decision 9 in DECISIONS.md.",
+      "matchFileNames": [
+        "core/pom.xml",
+        "test-coverage-report/coverage-gate/pom.xml"
+      ],
+      "enabled": false
     }
   ]
 }
