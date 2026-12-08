@@ -4,9 +4,9 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>businesscockpit-operaton-adapter-parent</artifactId>
+    <artifactId>businesscockpit-operaton-adapter-quarkus-parent</artifactId>
     <version>1.0.0-SNAPSHOT</version>
-    <relativePath>../../pom.xml</relativePath>
+    <relativePath>../pom.xml</relativePath>
   </parent>
 
   <artifactId>businesscockpit-operaton-adapter-quarkus-deployment</artifactId>
@@ -28,19 +28,6 @@
       <organizationUrl>https://www.phactum.at</organizationUrl>
     </developer>
   </developers>
-
-  <dependencyManagement>
-    <dependencies>
-      <!-- H2 comes from the Quarkus platform here. The parent imports the Spring Boot BOM
-           first, which would give this module Spring Boot's H2, and Quarkus stops at startup
-           on an H2 older than its own. See h2.version.quarkus in the root POM. -->
-      <dependency>
-        <groupId>com.h2database</groupId>
-        <artifactId>h2</artifactId>
-        <version>${h2.version.quarkus}</version>
-      </dependency>
-    </dependencies>
-  </dependencyManagement>
 
   <dependencies>
     <dependency>

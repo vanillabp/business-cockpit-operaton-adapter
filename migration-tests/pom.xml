@@ -4,8 +4,12 @@
 
   <parent>
     <groupId>io.vanillabp.businesscockpit</groupId>
-    <artifactId>businesscockpit-operaton-adapter-parent</artifactId>
+    <artifactId>businesscockpit-operaton-adapter-spring-boot-parent</artifactId>
     <version>1.0.0-SNAPSHOT</version>
+    <!-- a Spring Boot module: the root POM imports no platform BOM, so the module takes the
+         Spring Boot BOM from this parent. See decision 22 in the Camunda 7 extension's
+         DECISIONS.md. -->
+    <relativePath>../spring-boot-parent/pom.xml</relativePath>
   </parent>
 
   <artifactId>businesscockpit-operaton-adapter-migration-tests</artifactId>
