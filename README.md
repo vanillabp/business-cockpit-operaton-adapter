@@ -207,7 +207,10 @@ of its own, one publish at a time, and a publish which is already running is nev
 also publishes the two coverage reports to GitHub Pages, and the badges at the top of this page link
 there.
 
-`release.yaml` is started by hand and publishes to Maven Central from a release branch.
+`release.yaml` is started by hand and publishes to Maven Central from a release branch. It runs no
+tests: it refuses a commit which has not passed all of them before. It can be started on a hotfix
+branch too. Start `build.yaml` there first, which tests and publishes nothing. The pull request with
+the next version goes to the branch the release was started on.
 
 `nightly-build.yaml` runs `build.yaml` on `main` once a night, with the newest snapshots. So a
 `main` which a new snapshot of the platform, of the cockpit or of the Operaton adapter breaks is
