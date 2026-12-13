@@ -20,6 +20,12 @@ import io.vanillabp.integration.test.utils.SuppressOutputExtension;
  * compile path and hands it to nobody. The section "What a POM hands an application" of the
  * AGENTS.md of this repository says the same in words. This test turns it into a gate.
  * <p>
+ * A second check reads how the build is put together, from the source POMs whatever file the
+ * repository publishes. Each module gets the BOM of its own platform through its parents, and
+ * no module gets both. Where a module gets both, the first import wins for every library the
+ * two have in common, and the module builds with versions the other platform chose. See
+ * decision 22 in the Camunda 7 extension's DECISIONS.md.
+ * <p>
  * The check itself is in {@link PublishedPoms} in the module 'test-utils' of the platform. Every
  * VanillaBP repository can make this mistake, and they all make it in the same way. So the rule
  * lives in one place and each repository calls it. A copy per repository drifts, and the check
@@ -49,6 +55,16 @@ public class PublishedPomsTest {
     PublishedPoms
         .ofTheRepositoryUnderTest(PublishedPoms.THE_SOURCE_POM)
         .handAnApplicationNoToolOfTheBuild(TOOLS_OF_THIS_BUILD);
+
+  }
+
+  @Test
+  @DisplayName("no module of this repository gets the BOMs of both platforms")
+  public void noModuleGetsTheBomsOfBothPlatforms() {
+
+    PublishedPoms
+        .ofTheRepositoryUnderTest(PublishedPoms.THE_SOURCE_POM)
+        .onlyOnePlatformBomPerModule();
 
   }
 
