@@ -37,6 +37,11 @@ env:
   # release-versions.sh from main of maven-release-parent, so a fix of the script reaches every
   # repository at once.
   RELEASE_VERSIONS_SH: "https://raw.githubusercontent.com/vanillabp/maven-release-parent/main/.github/scripts/release-versions.sh"
+  # The inputs reach the scripts below as environment variables only. GitHub puts an
+  # expression into a script before the shell reads it, so an input with shell syntax in it
+  # would run as code.
+  VERSION: "${{ inputs.release_version }}"
+  TRAIN: "${{ inputs.train }}"
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -48,6 +53,18 @@ jobs:
       checks: read
       statuses: read
     steps:
+      # Before everything else, because the inputs become the names of a branch, a tag and an
+      # artifact. The version has to be three numbers: the next snapshot is calculated from it.
+      - name: Check the inputs
+        run: |
+          if ! [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::The version to release has to be three numbers with dots between them, for example 1.2.3."
+            exit 1
+          fi
+          if [ -n "$TRAIN" ] && ! [[ "$TRAIN" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::The name of the release train may have letters, digits, dots, underscores and hyphens only, for example P2.0.1_BC1.0.0."
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -88,20 +105,16 @@ jobs:
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
       # The commit this release was started on, which is the one the first step asked about
       - name: Create the release branch
-        env:
-          VERSION: "${{ inputs.release_version }}"
         run: git checkout -b "release/$VERSION" "$GITHUB_SHA"
       - name: Set the release version
         run: |
           mvn --batch-mode --no-transfer-progress versions:set \
-            -DnewVersion=${{ github.event.inputs.release_version }}
+            -DnewVersion="$VERSION"
           find . -name pom.xml.versionsBackup -delete
       # A version on Maven Central never changes. Below that line nobody can use this version
       # yet, so the steps at the end may move its tag and reuse its branch and pull request
       # when a release of the same version runs again.
       - name: Refuse a version which Maven Central has already
-        env:
-          VERSION: "${{ inputs.release_version }}"
         run: bash "$RUNNER_TEMP/release-versions.sh" unpublished "$VERSION"
       # A release train builds the bundle of each release and keeps it as an Actions artifact.
       # release-train.yaml in maven-release-parent uploads the bundles of all repositories of
@@ -112,7 +125,6 @@ jobs:
       - name: Read the bundles of the release train
         if: inputs.train != ''
         env:
-          TRAIN: "${{ inputs.train }}"
           LINE: "main"
           # reads the Actions artifacts of the other repositories, which GITHUB_TOKEN cannot
           GH_TOKEN: "${{ secrets.VANILLABP_USER_TOKEN }}"
@@ -127,8 +139,6 @@ jobs:
       # neither place, the release stops before anything leaves this build, and the message
       # names the repository to release first.
       - name: Use the released versions of VanillaBP
-        env:
-          TRAIN: "${{ inputs.train }}"
         run: bash "$RUNNER_TEMP/release-versions.sh" raise "$TRAIN"
       # 'raise' changes io.vanillabp* only. Any other SNAPSHOT stops the release here, also one
       # of a library from outside VanillaBP. It has to be on Maven Central first, and main has
@@ -150,9 +160,7 @@ jobs:
       - name: Pack the bundle for the release train
         if: inputs.train != ''
         env:
-          TRAIN: "${{ inputs.train }}"
           LINE: "main"
-          VERSION: "${{ inputs.release_version }}"
         run: bash "$RUNNER_TEMP/release-train.sh" pack "$TRAIN" "$LINE" "$VERSION"
       - name: Keep the bundle for the release train
         if: inputs.train != ''
@@ -169,7 +177,7 @@ jobs:
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
-          { echo "Prepare release ${{ inputs.release_version }}"; if [ -s "$RUNNER_TEMP/raised-versions.txt" ]; then echo; cat "$RUNNER_TEMP/raised-versions.txt"; fi; } \
+          { echo "Prepare release $VERSION"; if [ -s "$RUNNER_TEMP/raised-versions.txt" ]; then echo; cat "$RUNNER_TEMP/raised-versions.txt"; fi; } \
             | git commit -a -F -
           if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
             # Maven Central has no artifact of this version, checked before the build, so a
@@ -178,15 +186,12 @@ jobs:
             git tag -f -a "$VERSION" -m "Release $VERSION"
             git push --force origin "refs/tags/$VERSION"
           else
-            git tag -a "${{ github.event.inputs.release_version }}" \
-              -m "Release ${{ github.event.inputs.release_version }}"
-            git push origin "${{ github.event.inputs.release_version }}"
+            git tag -a "$VERSION" \
+              -m "Release $VERSION"
+            git push origin "$VERSION"
           fi
-        env:
-          TRAIN: "${{ inputs.train }}"
-          VERSION: "${{ github.event.inputs.release_version }}"
       - name: Create the GitHub release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: "${{ github.event.inputs.release_version }}"
           name: "v${{ github.event.inputs.release_version }}"
@@ -194,21 +199,17 @@ jobs:
           draft: true
       - name: Set the next snapshot version
         run: |
-          RELEASE_VERSION=${{ github.event.inputs.release_version }}
-          IFS='.' read -r major minor patch <<< "$RELEASE_VERSION"
+          IFS='.' read -r major minor patch <<< "$VERSION"
           NEXT="$major.$minor.$((patch + 1))-SNAPSHOT"
-          mvn --batch-mode --no-transfer-progress versions:set -DnewVersion=$NEXT
+          mvn --batch-mode --no-transfer-progress versions:set -DnewVersion="$NEXT"
           find . -name pom.xml.versionsBackup -delete
           git commit -a -m "Set next version $NEXT"
           if git ls-remote --exit-code --heads origin "release/$VERSION" > /dev/null; then
             echo "::warning::Branch release/$VERSION exists already. This release replaces it with this build."
             git push --force origin "HEAD:release/$VERSION"
           else
-            git push origin HEAD:release/${{ github.event.inputs.release_version }}
+            git push origin "HEAD:release/$VERSION"
           fi
-        env:
-          TRAIN: "${{ inputs.train }}"
-          VERSION: "${{ github.event.inputs.release_version }}"
       - name: Open the pull request back into the branch
         run: |
           if [ -n "$(gh pr list --head "release/$VERSION" --base "$GITHUB_REF_NAME" --state open --json number --jq '.[].number')" ]; then
@@ -221,6 +222,4 @@ jobs:
             --base "$GITHUB_REF_NAME" \
             --head "release/$VERSION"
         env:
-          TRAIN: "${{ inputs.train }}"
-          VERSION: "${{ github.event.inputs.release_version }}"
           GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
