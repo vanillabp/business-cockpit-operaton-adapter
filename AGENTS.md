@@ -174,8 +174,11 @@ GitHub, and a `see decision 21` in a Java file cannot be changed there.
 The check:
 
 ```bash
-bin/check-decision-numbers.sh
+script=$(curl -fsSL https://raw.githubusercontent.com/vanillabp/maven-release-parent/main/.github/scripts/check-decision-numbers.sh) && bash -c "$script"
 ```
+
+All VanillaBP repositories share this script. It lives in
+[maven-release-parent](https://github.com/vanillabp/maven-release-parent#shared-build-files).
 
 The script reports and changes nothing. By hand it is:
 
