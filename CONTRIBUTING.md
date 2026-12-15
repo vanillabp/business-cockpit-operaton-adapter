@@ -88,6 +88,9 @@ To bring a newer state of the Camunda 7 extension over:
 4. Push `generated`, merge it into a branch from `main`, build with `mvn install`, and open a pull
    request.
 
+The workflow `sync-from-camunda7.yaml` runs steps 2 and 4 every night with `main` of the Camunda 7
+extension. Steps 1 and 3 are still yours, on the pull request it opens.
+
 A rule of the recipe is changed in `rewrite/vanillabp-operaton.yml` on `main`. Then run the script
 again with the same commit. The new `generated` shows exactly what the rule changed. The script
 copies the recipe and `bin/write-type-renames.sh` into `generated`, so `generated` shows how it was
