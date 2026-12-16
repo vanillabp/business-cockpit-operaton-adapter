@@ -43,7 +43,7 @@
   </modules>
 
   <properties>
-    <quarkus.version>3.40.2</quarkus.version>
+    <quarkus.version>4.0.2</quarkus.version>
     <!-- not uploaded to Maven Central, because the published POMs are flattened and name
          no parent. The modules below inherit the name, and it does not match them, so they
          are still uploaded. See the root POM. -->
