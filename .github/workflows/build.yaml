@@ -42,6 +42,12 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The 30 pull request runs from 23 November to 17 December took 5.3 minutes at the
+    # longest and 4.1 in the median, and the builds of the last 30 nights 5.8 at the longest.
+    # 30 minutes is five times the longest. Without a limit a build which stops moving holds
+    # the runner for the six hours GitHub allows. The night calls this workflow, so this
+    # limit holds for its build as well.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: read

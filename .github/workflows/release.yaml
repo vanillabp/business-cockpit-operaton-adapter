@@ -45,6 +45,10 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # The only release on record, on 9 December 2026, took 4 minutes. 60 minutes leaves
+    # room for a release without a train, which also waits for Maven Central to check the
+    # bundle.
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write

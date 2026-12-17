@@ -21,8 +21,12 @@ name: Nightly build
 #
 # A red night becomes an issue with the label 'nightly-build'. A night which is still red
 # gets a comment on that issue, never a second issue. A green night after a red one gets a
-# comment too, and the issue stays open until somebody closes it. The same pattern as the
-# nightly release-line matrix of business-cockpit-camunda8-adapter.
+# comment too. Nothing here closes an issue. vanillabp/ops closes it once the newest run of
+# the workflow which the newest text of the issue links to is green
+# (bin/close-resolved-issues.sh), and that is why every text here links its own run. The
+# same pattern as the nightly release-line matrix of business-cockpit-camunda8-adapter.
+# Where no such issue is open but a red push of main was reported in the last 24 hours, the
+# night comments on the issue of that push, see main-build-issue.yaml.
 "on":
   workflow_dispatch:
 permissions:
@@ -36,6 +40,10 @@ jobs:
   # waiting, and the build only then joins the group.
   publish-is-quiet:
     runs-on: ubuntu-latest
+    # The step below gives up by itself after an hour. In the 30 nights from 17
+    # November to 17 December the job took a few seconds. The limit is above the hour
+    # of the step, so the step ends the job with its own message.
+    timeout-minutes: 75
     permissions:
       actions: read
     steps:
@@ -71,6 +79,8 @@ jobs:
     concurrency:
       group: business-cockpit-operaton-adapter-publish
       cancel-in-progress: false
+    # A job which calls a workflow cannot set 'timeout-minutes'. The job of build.yaml sets
+    # it, and that limit holds here as well.
     uses: ./.github/workflows/build.yaml
     permissions:
       contents: read
@@ -86,6 +96,9 @@ jobs:
     if: always()
     needs: [publish-is-quiet, build]
     runs-on: ubuntu-latest
+    # Less than a minute in the last 30 nights. The limit is there for a GitHub API which
+    # does not answer.
+    timeout-minutes: 10
     permissions:
       contents: read
       # the jobs of this run and their logs
@@ -142,6 +155,27 @@ jobs:
             --json number,title \
             | jq -r --arg t "$title" 'map(select(.title == $t)) | .[0].number // empty')
 
+          # The issue of a red push of the same day, which main-build-issue.yaml opens: the
+          # lowest one whose newest red report is less than 24 hours old. A red night goes
+          # there rather than into an issue of its own, because a merge in the evening and
+          # the night after it are one break on two dates. main-build-issue.yaml says more,
+          # and follows the same rule.
+          same_day_push_issue() {
+            local since newest_red
+            since=$(date -u -d '-24 hours' +%FT%TZ)
+            for n in $(gh issue list --state open --label main-build --limit 100 \
+                --json number --jq '.[].number' | sort -n); do
+              newest_red=$(gh issue view "$n" --json body,createdAt,comments \
+                | jq -r '[{body, createdAt}] + [.comments[] | {body, createdAt}]
+                         | map(select(.body | test("(nightly-build|main-build)-state: red")))
+                         | last | .createdAt // empty')
+              if [ -n "$newest_red" ] && [[ "$newest_red" > "$since" ]]; then
+                echo "$n"
+                return
+              fi
+            done
+          }
+
           body="$RUNNER_TEMP/body.md"
 
           if [ "$state" = "red" ]; then
@@ -185,6 +219,10 @@ jobs:
               echo
               echo "<!-- nightly-build-state: red -->"
             } > "$body"
+            # No open issue of the night: a red push of the same day may have one.
+            if [ -z "$number" ]; then
+              number=$(same_day_push_issue)
+            fi
             if [ -n "$number" ]; then
               gh issue comment "$number" --body-file "$body"
             else
@@ -206,9 +244,9 @@ jobs:
             echo "- run: $RUN_URL"
             echo "- commit: $SERVER_URL/$GH_REPO/commit/$HEAD_SHA"
             echo
-            echo "This issue is not closed by that, on purpose. One green night does not prove"
-            echo "a fix, a flaky test can be green one night and red the next. Whoever fixed"
-            echo "what it reported knows that it is fixed, and closes it."
+            echo "This does not close the issue. vanillabp/ops closes it once the newest run"
+            echo "of the workflow which the newest text here links to is green. Whoever fixed"
+            echo "what it reported may close it as well."
             echo
             echo "<!-- nightly-build-state: green -->"
           } > "$body"

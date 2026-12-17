@@ -29,6 +29,8 @@
 # Environment:
 #   C7_REPOSITORY   where the Camunda 7 extension is cloned from (default: its repository on
 #                   GitHub)
+#   COMMIT_TRAILER  a last paragraph for the commit message, for instance a Co-Authored-By
+#                   line (default: none)
 #   MAVEN_ARGS      Maven reads this itself, in every call. For instance
 #                   '-Dmaven.repo.local=/tmp/m2' keeps the run out of your local repository.
 #
@@ -148,7 +150,7 @@ if git diff --cached --quiet && git rev-parse --verify --quiet HEAD >/dev/null; 
   # the same commit of the Camunda 7 extension with the same recipes gives the same tree
   echo "Nothing changed: 'generated' already holds what $c7_sha gives."
 else
-  git commit --quiet -m "generated from BC C7 $c7_sha"
+  git commit --quiet -m "generated from BC C7 $c7_sha" ${COMMIT_TRAILER:+-m "$COMMIT_TRAILER"}
   echo "Committed $(git rev-parse HEAD) to 'generated'. Push it, then merge it into main."
 fi
 cd "$repository"
