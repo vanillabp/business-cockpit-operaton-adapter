@@ -1,4 +1,5 @@
 name: Publish snapshots
+# main-build-issue.yaml lists this name: a red run of this workflow becomes an issue there.
 # Only a push to main publishes the snapshot. Other repositories compile against the
 # shared snapshot coordinates, so what gets published has to be what main holds, not
 # whatever branch was pushed last.

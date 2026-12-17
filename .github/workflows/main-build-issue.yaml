@@ -1,0 +1,265 @@
+name: Main build issue
+# A red build of main has to reach somebody, just like a red night. The publish of main builds
+# and tests every push to main before it publishes the snapshot. Nobody looks at it, though:
+# the pull request is merged and green, and its author has moved on. So a red publish of main
+# gets a GitHub issue, in the same shape as the issue of a red night (the job 'report' of
+# nightly-build.yaml), and both say what started the build.
+#
+# Why the trigger is in every text: it tells the reader what to do. A push build reads the
+# snapshots which are newest at that moment, and the pull request may have been built against
+# older ones. If the push build is red and the night is green, the push brought the break, and
+# the fix is to revert the merge or to fix it forward. If the night is red too, a snapshot from
+# upstream moved under this repository, and the fix is here or upstream.
+#
+# One issue for one break, never a second one:
+#
+# - While an issue of the same workflow is open, the next red push writes a comment on it.
+# - A red push and a red night on the same day go into one issue. "The same day" means:
+#   the newest red report in that issue is less than 24 hours old. A calendar day would
+#   split the most common case in two. A merge in the evening breaks main, and the night
+#   after it shows the same break a few hours later, but on the next date. Whichever report
+#   comes first opens the issue, and the other one comments on it. nightly-build.yaml follows
+#   the same rule from its side.
+# - A push which is green again writes a comment where the newest report is a red one of the
+#   same workflow. Nothing here closes an issue. vanillabp/ops closes it once the newest run
+#   of the workflow is green which the newest text of the issue links to. That is why every
+#   text here starts with the link to its own run, and has no other link to a run of this
+#   repository before it.
+#
+# A workflow of its own rather than a step of the publish: writing an issue needs
+# 'issues: write', which the publish has no use for, and a push which is green again has to be
+# reported by a run which succeeded.
+#
+# 'workflow_run' finds a workflow by its name, not by its file. The name below is the only
+# workflow which builds main on a push, and it says next to its own name that it is listed
+# here. The build of a pull request does not run on a push, and the night reports for itself.
+"on":
+  workflow_run:
+    workflows:
+      - "Publish snapshots"
+    types: [completed]
+permissions:
+  contents: read
+jobs:
+  issue:
+    # Only a push to main. A re-run of a push run keeps the event 'push', so it reports too.
+    if: >-
+      github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    # Reading the jobs and one log and writing one issue takes well under a minute. The
+    # limit is there for a GitHub API which does not answer.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # the jobs and the logs of the run which triggered this one
+      actions: read
+      issues: write
+    steps:
+      # The script which reads a job log for the issue. It lives in the Camunda 8 adapter, and
+      # nightly-build.yaml takes it from there for the same reason, see there.
+      - uses: actions/checkout@v7
+        with:
+          repository: vanillabp/camunda8-adapter
+          ref: main
+          path: camunda8-adapter
+          sparse-checkout: bin
+      - name: Open, comment on or report green on the issue of a red build of main
+        env:
+          GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          GH_REPO: "${{ github.repository }}"
+          WORKFLOW_NAME: "${{ github.event.workflow_run.name }}"
+          RUN_ID: "${{ github.event.workflow_run.id }}"
+          RUN_URL: "${{ github.event.workflow_run.html_url }}"
+          RUN_CONCLUSION: "${{ github.event.workflow_run.conclusion }}"
+          HEAD_SHA: "${{ github.event.workflow_run.head_sha }}"
+          COMMIT_MESSAGE: "${{ github.event.workflow_run.head_commit.message }}"
+          SERVER_URL: "${{ github.server_url }}"
+        run: |
+          set -o errexit -o nounset -o pipefail
+
+          label=main-build
+          title="Build of main: \"$WORKFLOW_NAME\" is red after a push"
+
+          case "$RUN_CONCLUSION" in
+            success) state=green ;;
+            failure | timed_out | startup_failure) state=red ;;
+            # 'cancelled' is somebody stopping the run, or a newer push taking its place.
+            # That newer run reports for itself. 'skipped' and 'neutral' say nothing either.
+            *)
+              echo "The run ended as '$RUN_CONCLUSION', which says nothing either way."
+              exit 0
+              ;;
+          esac
+
+          # The label is how an open issue is found again, so it has to exist before the
+          # first issue carries it. Creating a label which is already there is an error
+          # rather than a no-op, and that error is the normal case here.
+          gh label create "$label" --color B60205 \
+            --description "A build of main after a push which is red" \
+            >/dev/null 2>&1 || true
+
+          work=$(mktemp -d)
+          since=$(date -u -d '-24 hours' +%FT%TZ)
+
+          # Every text written here, and by nightly-build.yaml, ends in a marker which says
+          # red or green. These are all texts of an issue, oldest first, each with its time.
+          texts_of() {
+            gh issue view "$1" --json body,createdAt,comments \
+              | jq -c '[{body, createdAt}] + [.comments[] | {body, createdAt}]'
+          }
+
+          # The open issues of a red main, of the night and of a push alike, lowest first.
+          # nightly-build.yaml labels its issues 'nightly-build'.
+          open_issues() {
+            gh issue list --state open --limit 100 --json number,labels \
+              | jq -r '.[] | select([.labels[].name] | index("main-build") or index("nightly-build"))
+                       | .number' \
+              | sort -n
+          }
+
+          # The lowest open issue whose newest red report is less than 24 hours old, the
+          # issue of the same day. Lower than the number given, if one is given.
+          same_day_issue() {
+            local below=${1:-}
+            for n in $(open_issues); do
+              if [ -n "$below" ] && [ "$n" -ge "$below" ]; then
+                break
+              fi
+              newest_red=$(texts_of "$n" \
+                | jq -r 'map(select(.body | test("(nightly-build|main-build)-state: red")))
+                         | last | .createdAt // empty')
+              if [ -n "$newest_red" ] && [[ "$newest_red" > "$since" ]]; then
+                echo "$n"
+                return
+              fi
+            done
+          }
+
+          if [ "$state" = green ]; then
+            # Only worth saying where the newest report is a red one of this workflow.
+            # Otherwise every quiet push would add a comment.
+            for n in $(open_issues); do
+              last=$(texts_of "$n" | jq -r 'last | .body')
+              if grep -qF 'main-build-state: red' <<< "$last" \
+                && grep -qF "main-build-workflow: $WORKFLOW_NAME -->" <<< "$last"; then
+                {
+                  echo "\"$WORKFLOW_NAME\" is green on main again."
+                  echo
+                  echo "- run: $RUN_URL"
+                  echo "- trigger: a push to main"
+                  echo "- commit: $SERVER_URL/$GH_REPO/commit/$HEAD_SHA"
+                  echo
+                  echo "This does not close the issue. vanillabp/ops closes it once the"
+                  echo "newest run of the workflow which the newest text here links to is"
+                  echo "green. Whoever merged the fix may close it as well."
+                  echo
+                  echo "<!-- main-build-state: green -->"
+                  echo "<!-- main-build-workflow: $WORKFLOW_NAME -->"
+                } > "$work/body.md"
+                gh issue comment "$n" --body-file "$work/body.md"
+              fi
+            done
+            exit 0
+          fi
+
+          # The first line of the commit message names the pull request of a merge.
+          subject=$(head -n 1 <<< "$COMMIT_MESSAGE")
+
+          {
+            echo "\"$WORKFLOW_NAME\" is red on main, in the build which a push started."
+            echo
+            echo "- run: $RUN_URL"
+            echo "- trigger: a push to main, not the night"
+            echo "- commit: $SERVER_URL/$GH_REPO/commit/$HEAD_SHA"
+            echo "- commit message: $subject"
+            echo
+            echo "Which side moved. A push build reads the snapshots which are newest at that"
+            echo "moment. If the night of the same day is green, this push brought the break:"
+            echo "revert the merge, or fix it forward. If the night is red as well, it is in"
+            echo "this issue, and a snapshot from upstream moved under this repository."
+            echo
+          } > "$work/body.md"
+
+          # Every job which failed, with the reason out of its log, as nightly-build.yaml
+          # quotes it. The publish has two jobs, so every one of them is quoted.
+          if gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")
+                    | [.id, .name, .html_url] | @tsv' > "$work/red.tsv" \
+            && [ -s "$work/red.tsv" ]; then
+            while IFS=$'\t' read -r id name url; do
+              {
+                echo "Job \`$name\` failed: $url"
+                echo
+              } >> "$work/body.md"
+              # A job log carries colour codes, and gh refuses to print a response with
+              # escape sequences unless told to.
+              gh api --allow-escape-sequences "repos/$GH_REPO/actions/jobs/$id/logs" \
+                > "$work/job.log" 2>/dev/null || true
+              excerpt=$(camunda8-adapter/bin/job-log-excerpt.sh "$work/job.log")
+              if [ -n "$excerpt" ]; then
+                {
+                  echo '```'
+                  printf '%s\n' "$excerpt"
+                  echo '```'
+                } >> "$work/body.md"
+              else
+                echo "The log of that job gives no reason which could be quoted here." \
+                  >> "$work/body.md"
+              fi
+              echo >> "$work/body.md"
+            done < "$work/red.tsv"
+          else
+            {
+              echo "No job of the run is marked red, or GitHub did not hand out the list of"
+              echo "jobs. The run above is the place to read."
+              echo
+            } >> "$work/body.md"
+          fi
+
+          markers() {
+            echo "<!-- main-build-state: red -->"
+            echo "<!-- main-build-workflow: $WORKFLOW_NAME -->"
+          }
+
+          # The open issue of this workflow first, then the issue of the same day, which
+          # is the issue of the night.
+          number=$(gh issue list --state open --label "$label" --limit 100 \
+            --json number,title \
+            | jq -r --arg t "$title" 'map(select(.title == $t)) | .[0].number // empty')
+          if [ -z "$number" ]; then
+            number=$(same_day_issue)
+          fi
+
+          if [ -n "$number" ]; then
+            markers >> "$work/body.md"
+            gh issue comment "$number" --body-file "$work/body.md"
+            echo "Main is red and issue #${number} already had it."
+            exit 0
+          fi
+
+          cp "$work/body.md" "$work/comment.md"
+          markers >> "$work/comment.md"
+          {
+            echo "While this issue is open, every further red push is a comment here, and so"
+            echo "is a red night within 24 hours of the newest red report. vanillabp/ops"
+            echo "closes the issue once the newest run of the workflow which the newest text"
+            echo "links to is green. Whoever fixes the break may close it as well."
+            echo
+            markers
+          } >> "$work/body.md"
+          url=$(gh issue create --title "$title" --label "$label" --body-file "$work/body.md")
+          created=${url##*/}
+
+          # A red night and a red push can end within seconds of each other, so both can
+          # find no issue and both open one. Where the issue of this run got the higher
+          # number, its report moves to the lower one, and this issue is closed. The night
+          # does not do the same from its side, so where the night got the higher number,
+          # both issues stay open.
+          lower=$(same_day_issue "$created")
+          if [ -n "$lower" ]; then
+            gh issue comment "$lower" --body-file "$work/comment.md"
+            gh issue close "$created" --reason "not planned" \
+              --comment "The same break is reported in #${lower} already. The report moved there."
+            echo "Issue #${lower} was opened at the same time, the report moved there."
+          fi
