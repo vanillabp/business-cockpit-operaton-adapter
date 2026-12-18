@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" child.project.url.inherit.append.path="false" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
   <!-- the same release parent the Business Cockpit itself uses, because these artifacts are
@@ -17,6 +17,15 @@
   <packaging>pom</packaging>
   <name>VanillaBP Business Cockpit adapter for Operaton</name>
   <description>Business Cockpit integration for Operaton, built as a VanillaBP 2 extension.</description>
+  <!-- Every artifact of this repository points at the repository itself. A child inherits
+       this address and the three <scm> ones with its own artifactId appended, unless it is
+       told not to. With a parent between the root and a module, the Quarkus extension named
+       '.../businesscockpit-operaton-adapter-quarkus-parent/businesscockpit-operaton-adapter-quarkus',
+       and there is no page there. Since the flatten mode is 'oss', every published POM
+       carries its own copy of these addresses. The four 'inherit.append.path' attributes
+       turn the appending off: one on <project> above for this address, three on <scm>
+       below. So every artifact names the same addresses as this POM. PublishedPomsTest
+       reads them back. -->
   <url>https://github.com/vanillabp/business-cockpit-operaton-adapter</url>
 
   <modules>
@@ -28,7 +37,7 @@
     <module>test-coverage-report</module>
   </modules>
 
-  <scm>
+  <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
     <connection>scm:git:https://github.com/vanillabp/business-cockpit-operaton-adapter.git</connection>
     <developerConnection>scm:git:https://github.com/vanillabp/business-cockpit-operaton-adapter.git</developerConnection>
     <url>https://github.com/vanillabp/business-cockpit-operaton-adapter/tree/main</url>
@@ -177,7 +186,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-surefire-plugin</artifactId>
-          <version>3.6.1</version>
+          <version>3.7.0</version>
           <configuration>
             <!-- '@{jacoco.agent}' is resolved lazily per module (late property binding),
                  forwarding coverage also into forked JVMs -->
@@ -187,7 +196,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-failsafe-plugin</artifactId>
-          <version>3.6.1</version>
+          <version>3.7.0</version>
           <configuration>
             <argLine>@{jacoco.agent}</argLine>
           </configuration>
