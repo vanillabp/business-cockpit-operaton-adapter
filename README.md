@@ -42,7 +42,7 @@ VanillaBP Operaton adapter it plugs into.
 | `spring-boot`          | `businesscockpit-operaton-adapter-spring-boot`        | One auto-configuration, one bean registrar, the tests against a booted application |
 | `quarkus/runtime`      | `businesscockpit-operaton-adapter-quarkus`            | One CDI producer doing what the auto-configuration does                            |
 | `quarkus/deployment`   | `businesscockpit-operaton-adapter-quarkus-deployment` | One build step, and the tests running the extension inside a Quarkus application   |
-| `migration-tests`      | not published                                         | This extension next to the Camunda 7 extension in one application                  |
+| `migration-tests/...`  | not published                                         | This extension next to the Camunda 7 extension in one application, per platform    |
 | `test-coverage-report` | not published                                         | The per-platform JaCoCo aggregation and the gate judging it                        |
 
 What the core does, class by class:
@@ -96,9 +96,15 @@ workflows start on Operaton, and the old ones finish on Camunda 7. The cockpit t
 extensions, this one and the Camunda 7 one. They have different names everywhere, so they do not
 get in each other's way (decision 6).
 
-One thing has to be done by hand. Camunda 7.24 and Operaton 2.2 bring two versions of the FEEL
+Give each engine a datasource of its own. Two engines on one set of tables are refused. On Quarkus
+both datasources have to be XA datasources (`quarkus.datasource.<name>.jdbc.transactions: xa`),
+because VanillaBP's outbox starts a workflow on the second engine in a transaction which also writes
+the application's datasource.
+
+One thing more has to be done by hand. Camunda 7.24 and Operaton 2.2 bring two versions of the FEEL
 engine library, and with both on the classpath the Camunda 7 engine does not start. Remove
-Camunda's copy from both Camunda 7 artifacts:
+Camunda's copy from both Camunda 7 artifacts. On Quarkus these are the artifacts ending in
+`-quarkus-deployment`:
 
 ```xml
 <dependency>
@@ -124,7 +130,7 @@ Camunda's copy from both Camunda 7 artifacts:
 ```
 
 Then let the Camunda 7 engine evaluate decisions with its older FEEL implementation, which needs no
-Scala:
+Scala. On Quarkus the same customizer is an `@ApplicationScoped` bean:
 
 ```java
 @Bean
@@ -139,9 +145,9 @@ public Camunda7EngineCustomizer camunda7WithoutScalaFeel() {
 ```
 
 This is decision 8 of the [Operaton adapter](https://github.com/vanillabp/operaton-adapter), and the
-Operaton adapter's README says what it costs. The module `migration-tests` does exactly this, and
-`OperatonNextToCamunda7Test` runs a user task on each engine and checks that the cockpit hears of
-both through the right extension.
+Operaton adapter's README says what it costs. The module `migration-tests` does exactly this, once
+per platform. `OperatonNextToCamunda7Test` runs a user task on each engine and checks that the
+cockpit hears of each of them once, through the extension of its own engine.
 
 ## Building
 

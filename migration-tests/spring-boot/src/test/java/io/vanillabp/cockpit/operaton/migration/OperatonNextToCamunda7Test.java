@@ -30,8 +30,8 @@ import io.vanillabp.operaton.springboot.engine.OperatonEngineHolder;
  * The application runs twice on the same databases. First with Camunda 7 in front, the way it
  * ran before the migration, and it starts a workflow there. Then with Operaton in front, and
  * the new workflow lands on Operaton while the old one still waits on Camunda 7. The user task
- * of each workflow reaches the cockpit, and the cockpit asks the extension of the engine the
- * task runs on about it.
+ * of each workflow reaches the cockpit once, and the cockpit asks the extension of the engine
+ * the task runs on about it.
  */
 @ExtendWith(SuppressOutputExtension.class)
 @SuppressOutputExtension.SuppressBackgroundOutput
@@ -54,7 +54,7 @@ public class OperatonNextToCamunda7Test {
   }
 
   @Test
-  @DisplayName("A user task on Camunda 7 and one on Operaton both reach the cockpit through their own BPMS half")
+  @DisplayName("A user task on Camunda 7 and one on Operaton both reach the cockpit once, through their own BPMS half")
   public void eachEngineReportsThroughItsOwnHalf() {
 
     CockpitServer.forgetRequests();
@@ -93,7 +93,35 @@ public class OperatonNextToCamunda7Test {
       CockpitServer.awaitAnyRequest("/usertask/%s/completed".formatted(onOperaton.userTaskId()));
       CockpitServer.awaitAnyRequest("/workflow/%s/completed".formatted(onCamunda7.workflowId()));
       CockpitServer.awaitAnyRequest("/workflow/%s/completed".formatted(onOperaton.workflowId()));
+
+      // and nothing was reported twice: both extensions listen, but each only to its own engine
+      CockpitServer.awaitQuiet();
+      assertEquals(1, reportsAbout("/usertask/created", "started-before"));
+      assertEquals(1, reportsAbout("/usertask/created", "started-after"));
+      assertEquals(1, CockpitServer
+          .matching("/usertask/%s/completed".formatted(onCamunda7.userTaskId()))
+          .size());
+      assertEquals(1, CockpitServer
+          .matching("/usertask/%s/completed".formatted(onOperaton.userTaskId()))
+          .size());
     }
+
+  }
+
+  /**
+   * @param pathSuffix What the paths of the reports end with
+   * @param businessKey The business key of the workflow the reports are about
+   * @return How many reports of that kind arrived about the workflow
+   */
+  private static long reportsAbout(
+      final String pathSuffix,
+      final String businessKey) {
+
+    return CockpitServer
+        .matching(pathSuffix)
+        .stream()
+        .filter(request -> request.body().contains("\"businessId\":\"%s\"".formatted(businessKey)))
+        .count();
 
   }
 
