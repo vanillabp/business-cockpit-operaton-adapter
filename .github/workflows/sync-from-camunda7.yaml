@@ -91,6 +91,10 @@ jobs:
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       - name: Make the code again from the Camunda 7 extension
         id: sync
         env:
@@ -174,3 +178,9 @@ jobs:
           gh pr create --base main --head "$head" \
             --title "Sync from the Camunda 7 extension at ${C7_SHA:0:8}" \
             --body-file "${RUNNER_TEMP}/body.md"
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
