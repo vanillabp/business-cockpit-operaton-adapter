@@ -154,11 +154,20 @@ Camunda 7 adapter is published as `io.vanillabp`, like the Operaton adapter. The
 
 ### 7. The test with the Camunda 7 extension is a module of its own, and the Camunda 7 engine does without the Scala FEEL engine there
 
-`migration-tests` runs this extension and the Camunda 7 extension in one Spring Boot application,
-each with its adapter and its engine. It is a module of its own and not part of `spring-boot`, for
-one reason the Operaton adapter gives in its decision 7: `spring-boot` comes from the Camunda 7
-extension. Its POM changes with every sync, and a module of this repository's own never meets a
-conflict there.
+*Changed on 2026-12-18:* `migration-tests` has one submodule per platform now, Spring Boot and
+Quarkus. The paragraphs below say so.
+
+`migration-tests` runs this extension and the Camunda 7 extension in one application, each with its
+adapter and its engine. It has one submodule per platform, `migration-tests/spring-boot` and
+`migration-tests/quarkus`. It is a module of its own and not part of `spring-boot` or `quarkus`, for
+one reason the Operaton adapter gives in its decision 7: `spring-boot` and `quarkus` come from the
+Camunda 7 extension. Their POMs change with every sync, and a module of this repository's own never
+meets a conflict there.
+
+Each engine gets a datasource of its own. On Quarkus both datasources are XA datasources. VanillaBP's
+outbox starts a workflow on the Operaton engine in a transaction which also writes the outbox table
+of the application's datasource. Without XA that transaction refuses the second datasource, and the
+start is tried again and again. Both tests check that each report reaches the cockpit exactly once.
 
 The module reads the snapshot of the Camunda 7 adapter from the snapshot repository of Maven
 Central, like every other snapshot. That needs no login.
@@ -166,12 +175,14 @@ Central, like every other snapshot. That needs no login.
 Camunda 7.24 and Operaton 2.2 bring two versions of the FEEL engine, and with both on the classpath
 the Camunda 7 engine does not start. The module does what decision 8 of the Operaton adapter says: it
 removes Camunda's copy of the FEEL engine and lets the Camunda 7 engine evaluate decisions with its
-older FEEL implementation. An application with both extensions needs the same two steps, and the
-README shows them. The extensions themselves evaluate no decision, so they change nothing about this.
+older FEEL implementation. It does so on both platforms: the FEEL engine is excluded from the
+Camunda 7 artifacts, and on Quarkus a CDI bean switches the Camunda 7 engine to its older FEEL
+implementation. An application with both extensions needs the same two steps, and the README shows
+them. The extensions themselves evaluate no decision, so they change nothing about this.
 
-The module publishes nothing and has no coverage of its own in the reports. Its Spring Boot test
-covers code which `spring-boot` already covers, and it would add the classes of the Camunda 7
-extension to the Spring Boot report.
+The modules publish nothing and have no coverage of their own in the reports. Their tests cover
+code which `spring-boot` and `quarkus` already cover, and they would add the classes of the Camunda
+7 extension to the reports.
 
 **Addendum:** see decision 8.
 
@@ -218,10 +229,11 @@ This entry says what it means for the files this repository writes itself.
 and the removal of `h2.version.quarkus` reach this repository with the sync which follows that change
 in the Camunda 7 extension. Nobody writes them here by hand.
 
-**`migration-tests` is a Spring Boot module.** It is this repository's own (decision 7). Once the
-sync brings `spring-boot-parent`, the module takes that POM as its parent, so it builds with the
-Spring Boot BOM alone. It pins the Camunda 7 adapter and the Camunda 7 extension, which no platform
-BOM manages, and nothing a platform BOM manages.
+**`migration-tests` has one module per platform.** It is this repository's own (decision 7).
+`migration-tests/pom.xml` only aggregates. `migration-tests/spring-boot` takes `spring-boot-parent`
+as its parent, so it builds with the Spring Boot BOM alone, and `migration-tests/quarkus` takes
+`quarkus/pom.xml`, so it builds with the Quarkus BOM alone. Both pin the Camunda 7 adapter and the
+Camunda 7 extension, which no platform BOM manages, and nothing a platform BOM manages.
 
 **Renovate leaves the older-of-two pins alone.** Those versions move when the older of the two BOMs
 moves, never on their own. `renovate.json` turns Renovate off for `core/pom.xml` and

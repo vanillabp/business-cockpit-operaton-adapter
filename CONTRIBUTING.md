@@ -44,8 +44,9 @@ behaviour, and ask before a change makes one of their entries untrue.
 The build reads the platform, the cockpit and the Operaton adapter from the snapshot repository of
 Maven Central, which needs no login.
 
-The module `migration-tests` runs the Camunda 7 adapter next to this extension. Its snapshots are in
-the same repository, so that module and the sync script need no login either.
+The module `migration-tests` runs the Camunda 7 adapter next to this extension, once on Spring Boot
+and once on Quarkus. Its snapshots are in the same repository, so that module and the sync script
+need no login either.
 
 The workflows publish the same snapshots to GitHub Packages of this repository as well, with the
 profile `publish-snapshots` of the root POM, and only where the Actions variable `VANILLABP_PUBLISH`
@@ -90,6 +91,19 @@ To bring a newer state of the Camunda 7 extension over:
 
 The workflow `sync-from-camunda7.yaml` runs steps 2 and 4 every night with `main` of the Camunda 7
 extension. Steps 1 and 3 are still yours, on the pull request it opens.
+
+- The workflow has no schedule of its own. The nightly scheduler of
+  [vanillabp/ops](https://github.com/vanillabp/ops) starts it, together with the other nightly
+  workflows of the organization and in a fixed order. GitHub started schedule triggers hours late,
+  so the scheduler does it instead. You can also start the workflow by hand, with any commit or tag
+  of the Camunda 7 extension as its input `camunda7-ref`.
+- When nothing changed in the Camunda 7 extension, the run ends without a pull request.
+- Two runs never overlap. The workflow has a concurrency group of its own, because both would push
+  to `generated`.
+- A pull request which the workflow token opens starts no checks. So the workflow opens it with a
+  token of the GitHub App `vanillabp-ops` where the repository has one, else with the secret
+  `SYNC_TOKEN`. Both are optional. Without them it uses the workflow token, and a maintainer starts
+  the checks of the pull request by hand.
 
 A rule of the recipe is changed in `rewrite/vanillabp-operaton.yml` on `main`. Then run the script
 again with the same commit. The new `generated` shows exactly what the rule changed. The script
