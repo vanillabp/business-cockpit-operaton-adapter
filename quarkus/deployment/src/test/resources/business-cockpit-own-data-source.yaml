@@ -33,7 +33,6 @@ vanillabp:
             Approve:
               implemented-externally: true
         MultiInstanceProcess:
-          allow-full-sync-with-bpms: true
           declared-aggregate-values:
             - signers
           tasks:

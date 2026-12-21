@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 import javax.sql.DataSource;
@@ -171,11 +170,12 @@ public class OperatonTwoAdapterIdsTest {
     final var deployed = (ProcessDefinitionEntity) engine
         .getRepositoryService()
         .getProcessDefinition(definitionId);
-    final var listeners = Objects.requireNonNullElse(((UserTaskActivityBehavior) deployed
+    final var taskDefinition = ((UserTaskActivityBehavior) deployed
         .findActivity(TestWorkflowService.BPMN_TASK_ID)
         .getActivityBehavior())
-        .getTaskDefinition()
-        .getBuiltinTaskListenersForEvent(TaskListener.EVENTNAME_CREATE), List.<TaskListener>of());
+        .getTaskDefinition();
+    final var listeners = BuiltInTaskListeners.forEvent(
+        taskDefinition, TaskListener.EVENTNAME_CREATE);
     assertFalse(listeners.isEmpty(), "no built-in CREATE listener at all");
     return listeners;
 

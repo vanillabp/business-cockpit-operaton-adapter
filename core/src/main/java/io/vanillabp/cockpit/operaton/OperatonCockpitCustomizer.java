@@ -227,12 +227,13 @@ public class OperatonCockpitCustomizer implements OperatonEngineCustomizer {
             cancelled from what the engine writes about the process instance, so no business \
             case would ever appear in it. The lowest of Operaton's levels writing all of them is \
             '%s', and the engine's own default is '%s', so this engine was given its level by an \
-            engine plugin or by a OperatonEngineCustomizer of this application. Configure it \
+            engine plugin or by a %s of this application. Configure it \
             with '%s' or above, or take the Business Cockpit out of the application."""
             .formatted(
                 adapterId, level.getName(), String.join(", ", missing),
                 ProcessEngineConfiguration.HISTORY_ACTIVITY,
                 ProcessEngineConfiguration.HISTORY_DEFAULT,
+                OperatonEngineCustomizer.class.getSimpleName(),
                 ProcessEngineConfiguration.HISTORY_ACTIVITY));
 
   }

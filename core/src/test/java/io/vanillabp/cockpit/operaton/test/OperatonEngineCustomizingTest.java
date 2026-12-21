@@ -182,6 +182,8 @@ public class OperatonEngineCustomizingTest {
     assertTrue(failure.getMessage().contains("PROCESS_INSTANCE_START"), failure.getMessage());
     assertTrue(failure.getMessage().contains("PROCESS_INSTANCE_END"), failure.getMessage());
     assertTrue(failure.getMessage().contains("activity"), failure.getMessage());
+    // the engine is named with its version, so the forks of this extension can rename it
+    assertTrue(failure.getMessage().contains("Operaton's levels"), failure.getMessage());
     // the boot ends while the configuration is being initialized, so there is no half-built
     // engine left running against the database
     assertNull(configuration.getProcessEngine());

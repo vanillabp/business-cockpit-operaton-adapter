@@ -28,6 +28,16 @@ import jakarta.persistence.Version;
  * every expression language. So a list is only sent after it is declared under
  * {@code declared-aggregate-values}, and {@code application.yaml} declares it for every workflow
  * of this aggregate.
+ * <p>
+ * An aggregate which holds nothing back shares everything with the BPMS, and VanillaBP refuses to
+ * start such a workflow unless it says {@code allow-full-sync-with-bpms: true}. This aggregate
+ * holds back {@code version}, so the check returns early and the line of {@code CockpitProcess}
+ * has no effect here. It stays anyway: the permission is not inherited, and the workflow needs it
+ * as soon as the aggregate holds nothing back any more. The other processes of
+ * {@link TestWorkflowService} carry no such line. They are secondary processes, and VanillaBP
+ * never reads the permission for a secondary process, because it runs on the workflow of the
+ * primary one. The other aggregates of this test application hold nothing back, so the line of
+ * each primary process they serve is needed.
  */
 @Entity
 public class TestAggregate {
