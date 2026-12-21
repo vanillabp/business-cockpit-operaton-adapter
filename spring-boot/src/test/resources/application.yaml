@@ -31,21 +31,18 @@ vanillabp:
             Approve:
               implemented-externally: true
         MultiInstanceProcess:
-          allow-full-sync-with-bpms: true
           declared-aggregate-values:
             - signers
           tasks:
             MI_Sign:
               implemented-externally: true
         NoFormKeyProcess:
-          allow-full-sync-with-bpms: true
           declared-aggregate-values:
             - signers
           tasks:
             NFK_Approve:
               implemented-externally: true
         ExpressionFormKeyProcess:
-          allow-full-sync-with-bpms: true
           declared-aggregate-values:
             - signers
           tasks:
@@ -58,7 +55,6 @@ vanillabp:
         CaseCallingProcess:
           allow-full-sync-with-bpms: true
         CalledStepProcess:
-          allow-full-sync-with-bpms: true
           tasks:
             CST_Do:
               implemented-externally: true

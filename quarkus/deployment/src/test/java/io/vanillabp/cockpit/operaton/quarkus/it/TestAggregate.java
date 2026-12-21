@@ -10,6 +10,12 @@ import java.util.List;
  * every expression language. So a list is only sent after it is declared under
  * {@code declared-aggregate-values}. The configuration of this test application declares it for
  * every workflow.
+ * <p>
+ * Nothing of this aggregate is held back from the BPMS, so it shares everything. VanillaBP refuses
+ * to start such a workflow unless it says {@code allow-full-sync-with-bpms: true}. That is why the
+ * configuration has this line for {@code CockpitProcess}. The secondary processes of
+ * {@link TestWorkflowService} carry no such line, because VanillaBP never reads the permission for
+ * a secondary process: it runs on the workflow of the primary one.
  */
 public class TestAggregate {
 
