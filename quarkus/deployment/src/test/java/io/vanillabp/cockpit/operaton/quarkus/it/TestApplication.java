@@ -73,9 +73,11 @@ public final class TestApplication {
                 // the test class is initialized twice: once while the application is built, and
                 // again inside the class loader of the running application. Its static field
                 // calls this class, and its assertions use the server class. So the copy inside
-                // that application needs both
+                // that application needs both. The tests which read the listeners of a task
+                // call the helper class from inside that application as well
                 .addClass(TestApplication.class)
-                .addClass(CockpitServer.class)))
+                .addClass(CockpitServer.class)
+                .addClass(BuiltInTaskListeners.class)))
         .overrideConfigKey(DATABASE_NAME_KEY, testClass.getSimpleName());
 
   }

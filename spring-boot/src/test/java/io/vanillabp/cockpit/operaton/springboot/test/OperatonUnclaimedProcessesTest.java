@@ -146,10 +146,7 @@ public class OperatonUnclaimedProcessesTest {
             TaskListener.EVENTNAME_CREATE, TaskListener.EVENTNAME_UPDATE,
             TaskListener.EVENTNAME_COMPLETE, TaskListener.EVENTNAME_DELETE)
         .flatMap(
-            eventName -> taskDefinition
-                .getBuiltinTaskListeners()
-                .getOrDefault(eventName, List.of())
-                .stream())
+            eventName -> BuiltInTaskListeners.forEvent(taskDefinition, eventName).stream())
         .toList();
 
   }

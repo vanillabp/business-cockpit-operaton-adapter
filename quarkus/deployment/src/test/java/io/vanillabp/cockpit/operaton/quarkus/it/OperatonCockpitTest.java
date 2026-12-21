@@ -199,9 +199,7 @@ public class OperatonCockpitTest {
             TaskListener.EVENTNAME_CREATE, TaskListener.EVENTNAME_UPDATE,
             TaskListener.EVENTNAME_COMPLETE, TaskListener.EVENTNAME_DELETE)
         .forEach(eventName -> {
-          final var listeners = taskDefinition
-              .getBuiltinTaskListeners()
-              .getOrDefault(eventName, List.of());
+          final var listeners = BuiltInTaskListeners.forEvent(taskDefinition, eventName);
           assertFalse(listeners.isEmpty(), "no built-in listener for '%s'".formatted(eventName));
           assertInstanceOf(
               OperatonUserTaskListener.class,
