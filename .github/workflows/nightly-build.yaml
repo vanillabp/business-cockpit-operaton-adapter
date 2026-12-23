@@ -1,0 +1,253 @@
+name: Nightly build
+# Once a night, main is built and tested again against the newest published snapshots of the
+# VanillaBP platform, of the cockpit's extensions-commons, of the Operaton adapter and of
+# everything else this repository reads as a snapshot. The Operaton adapter brings the Operaton
+# version, so a new Operaton minor is tested here first.
+#
+# The chain check of vanillabp/business-cockpit asks whether the newest run on main was
+# green, and builds nothing. So a main which a new snapshot from upstream breaks, without
+# anybody pushing here, still looks green to it. At the end of September 2026 a commit of
+# the platform broke a test of the cockpit that way, and its main stayed red for five days
+# without anybody seeing it. This workflow is what sees it here. The chain check reads the
+# result of this workflow too, as the newest run on main.
+#
+# The build is the pull-request build, called as it is. So the night proves what a pull
+# request opened tonight would prove, and the two cannot drift apart. That build removes the
+# VanillaBP snapshots which the cache of the runner restored, so it reads the snapshots
+# published since the last run and not what the cache held.
+#
+# Nothing is published, and nothing is pushed. This workflow has no push trigger, so a push
+# to a branch costs no CI time here.
+#
+# A red night becomes an issue with the label 'nightly-build'. A night which is still red
+# gets a comment on that issue, never a second issue. A green night after a red one gets a
+# comment too. Nothing here closes an issue. vanillabp/ops closes it once the newest run of
+# the workflow which the newest text of the issue links to is green
+# (bin/close-resolved-issues.sh), and that is why every text here links its own run. The
+# same pattern as the nightly release-line matrix of business-cockpit-camunda8-adapter.
+# Where no such issue is open but a red push of main was reported in the last 24 hours, the
+# night comments on the issue of that push, see main-build-issue.yaml.
+"on":
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # The build below joins the group of the publish of main, so a build and a publish never
+  # run at the same time. But GitHub keeps only one waiting run per group, and a new one
+  # takes the place of the one that waits. If the night arrived while one publish of main
+  # runs and the next one waits, the waiting publish would be cancelled, and the head of
+  # main would stay unpublished. So this job waits until no publish of main is running or
+  # waiting, and the build only then joins the group.
+  publish-is-quiet:
+    runs-on: ubuntu-latest
+    # The step below gives up by itself after an hour. In the 30 nights from 17
+    # November to 17 December the job took a few seconds. The limit is above the hour
+    # of the step, so the step ends the job with its own message.
+    timeout-minutes: 75
+    permissions:
+      actions: read
+    steps:
+      - name: Wait until no publish of main runs or waits
+        env:
+          GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          GH_REPO: "${{ github.repository }}"
+        # Over the last thirty publish runs of main the longest took 7 minutes. An hour
+        # leaves room for one which runs, one which waits behind it and a very slow runner.
+        run: |
+          set -euo pipefail
+          deadline=$(( $(date +%s) + 60 * 60 ))
+          while :; do
+            busy=$(gh run list --workflow publish-snapshots.yaml --branch main \
+              --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')
+            if [ "$busy" -eq 0 ]; then
+              echo "No publish of main runs or waits."
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "A publish of main has been running or waiting for an hour. The build does" >&2
+              echo "not join its group, so it cannot take the place of a waiting publish." >&2
+              exit 1
+            fi
+            echo "$busy publish runs of main are not done yet."
+            sleep 30
+          done
+
+  build:
+    needs: publish-is-quiet
+    # The group of the publish, see publish-snapshots.yaml. Only main publishes,
+    # so it is the group of the publish of main.
+    concurrency:
+      group: business-cockpit-operaton-adapter-publish
+      cancel-in-progress: false
+    # A job which calls a workflow cannot set 'timeout-minutes'. The job of build.yaml sets
+    # it, and that limit holds here as well.
+    uses: ./.github/workflows/build.yaml
+    permissions:
+      contents: read
+      # the build reads the snapshots of the other VanillaBP repositories from GitHub
+      # Packages, see build.yaml. A called workflow gets no more than its caller allows
+      packages: read
+
+  # Opens the issue, comments on it, or says nothing. A job of this workflow rather than a
+  # workflow of its own: nothing else calls this workflow, so it can ask for 'issues: write'
+  # itself, and with 'always()' it also runs after a green night, which has to be reported
+  # where an issue is open.
+  report:
+    if: always()
+    needs: [publish-is-quiet, build]
+    runs-on: ubuntu-latest
+    # Less than a minute in the last 30 nights. The limit is there for a GitHub API which
+    # does not answer.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # the jobs of this run and their logs
+      actions: read
+      issues: write
+    steps:
+      # The script which reads a job log for the issue. It lives in the Camunda 8 adapter,
+      # which tests it and uses it for its own issues, and every Business Cockpit repository
+      # checks it out rather than keeping a copy which drifts.
+      - uses: actions/checkout@v7
+        if: github.ref_name == 'main'
+        with:
+          repository: vanillabp/camunda8-adapter
+          ref: main
+          path: camunda8-adapter
+          sparse-checkout: bin
+      - name: Open or update the issue
+        # Only for main: a dispatch on a branch says nothing about main.
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          GH_REPO: "${{ github.repository }}"
+          RUN_ID: "${{ github.run_id }}"
+          RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          HEAD_SHA: "${{ github.sha }}"
+          SERVER_URL: "${{ github.server_url }}"
+          QUIET: "${{ needs.publish-is-quiet.result }}"
+          BUILD: "${{ needs.build.result }}"
+        run: |
+          set -euo pipefail
+
+          # A cancelled build is somebody stopping the run, or a push to main which took
+          # the waiting place in the group. The publish of that push builds and tests main
+          # anyway. Neither says anything about main, so nothing is reported.
+          if [ "$QUIET" = "success" ] && [ "$BUILD" = "success" ]; then
+            state=green
+          elif [ "$QUIET" = "cancelled" ] || [ "$BUILD" = "cancelled" ]; then
+            echo "The run was cancelled, so this night says nothing about main."
+            exit 0
+          else
+            state=red
+          fi
+
+          label=nightly-build
+          title="Nightly build: main is red"
+
+          # The label is how the open issue is found again. Creating a label which is
+          # already there is an error, and that is the normal case here.
+          gh label create "$label" --color B60205 \
+            --description "Main did not build in the night against the newest snapshots" \
+            >/dev/null 2>&1 || true
+
+          number=$(gh issue list --state open --label "$label" --limit 100 \
+            --json number,title \
+            | jq -r --arg t "$title" 'map(select(.title == $t)) | .[0].number // empty')
+
+          # The issue of a red push of the same day, which main-build-issue.yaml opens: the
+          # lowest one whose newest red report is less than 24 hours old. A red night goes
+          # there rather than into an issue of its own, because a merge in the evening and
+          # the night after it are one break on two dates. main-build-issue.yaml says more,
+          # and follows the same rule.
+          same_day_push_issue() {
+            local since newest_red
+            since=$(date -u -d '-24 hours' +%FT%TZ)
+            for n in $(gh issue list --state open --label main-build --limit 100 \
+                --json number --jq '.[].number' | sort -n); do
+              newest_red=$(gh issue view "$n" --json body,createdAt,comments \
+                | jq -r '[{body, createdAt}] + [.comments[] | {body, createdAt}]
+                         | map(select(.body | test("(nightly-build|main-build)-state: red")))
+                         | last | .createdAt // empty')
+              if [ -n "$newest_red" ] && [[ "$newest_red" > "$since" ]]; then
+                echo "$n"
+                return
+              fi
+            done
+          }
+
+          body="$RUNNER_TEMP/body.md"
+
+          if [ "$state" = "red" ]; then
+            {
+              echo "Main did not build in the night against the newest snapshots."
+              echo
+              echo "- run: $RUN_URL"
+              echo "- commit: $SERVER_URL/$GH_REPO/commit/$HEAD_SHA"
+              # Every job which failed, with the reason out of its log: Maven's summary when
+              # Maven broke, and otherwise the last lines of the step which broke first. A
+              # step which is not Maven gives its reason in plain text, and a filter for
+              # Maven's [ERROR] lines never quoted it. The script is the one the release-line
+              # issues of the Camunda 8 adapter use, see the checkout above.
+              gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+                --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out")
+                      | [.id, .name, .html_url] | @tsv' \
+                | while IFS=$'\t' read -r id name url; do
+                    echo
+                    echo "Job \`$name\` failed: $url"
+                    echo
+                    # A job log carries colour codes, and gh refuses to print a response
+                    # with escape sequences unless told to. Without the flag every excerpt
+                    # came out empty.
+                    gh api --allow-escape-sequences "repos/$GH_REPO/actions/jobs/$id/logs" \
+                      > "$RUNNER_TEMP/job.log" 2>/dev/null || true
+                    excerpt=$(camunda8-adapter/bin/job-log-excerpt.sh \
+                      "$RUNNER_TEMP/job.log")
+                    if [ -n "$excerpt" ]; then
+                      echo '```'
+                      printf '%s\n' "$excerpt"
+                      echo '```'
+                    else
+                      echo "The log of that job gives no reason which could be quoted here."
+                    fi
+                  done \
+                || echo "The jobs of this run could not be read, see the run above."
+              echo
+              echo "If the commit above is the one main had the night before, nothing in this"
+              echo "repository changed, and a new snapshot from upstream is the first suspect."
+              echo "The test reports are attached to the run, and GitHub keeps them for seven days."
+              echo
+              echo "<!-- nightly-build-state: red -->"
+            } > "$body"
+            # No open issue of the night: a red push of the same day may have one.
+            if [ -z "$number" ]; then
+              number=$(same_day_push_issue)
+            fi
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --body-file "$body"
+            else
+              gh issue create --title "$title" --label "$label" --body-file "$body"
+            fi
+            exit 0
+          fi
+
+          # Green. Only worth saying where an issue is open and the last thing it was told
+          # was red, otherwise every quiet night would add a comment.
+          [ -n "$number" ] || exit 0
+          last=$(gh issue view "$number" --json body,comments \
+            | jq -r '[.body] + [.comments[].body] | last' \
+            | sed -n 's/.*nightly-build-state: \([a-z]*\).*/\1/p' | tail -1)
+          [ "$last" = "red" ] || exit 0
+          {
+            echo "Main built in the night against the newest snapshots."
+            echo
+            echo "- run: $RUN_URL"
+            echo "- commit: $SERVER_URL/$GH_REPO/commit/$HEAD_SHA"
+            echo
+            echo "This does not close the issue. vanillabp/ops closes it once the newest run"
+            echo "of the workflow which the newest text here links to is green. Whoever fixed"
+            echo "what it reported may close it as well."
+            echo
+            echo "<!-- nightly-build-state: green -->"
+          } > "$body"
+          gh issue comment "$number" --body-file "$body"

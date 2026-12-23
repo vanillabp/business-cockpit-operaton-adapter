@@ -1,0 +1,130 @@
+name: Build
+# A pull request builds and tests. Publishing is the job of
+# publish-snapshots.yaml, which has a concurrency group of its own.
+"on":
+  pull_request:
+  workflow_dispatch:
+  # The nightly build calls this workflow as it is, so the night proves what a pull request
+  # proves. See nightly-build.yaml.
+  workflow_call:
+# Where Maven reads the snapshots of the other VanillaBP repositories from, see
+# .github/maven/settings.xml: from GitHub Packages once the organization sets the Actions
+# variable VANILLABP_SNAPSHOTS_FROM to 'github-packages', else from the snapshot repository of
+# Maven Central. Reading GitHub Packages needs a token even for public packages. The
+# GITHUB_TOKEN of the run is enough, because every job which runs Maven asks for
+# 'packages: read'.
+env:
+  VBP_SNAPSHOTS_FROM: "${{ vars.VANILLABP_SNAPSHOTS_FROM == 'github-packages' && 'github-packages' || 'central' }}"
+  # The settings file turns on its profile for GitHub Packages by VBP_SNAPSHOTS_FROM. Maven
+  # sees that, but a Quarkus test does not: it resolves the deployment artifacts of the
+  # extensions with a resolver of its own inside the test JVM, and that resolver takes the
+  # profiles from the Maven command line only. So every Maven call of this workflow also
+  # names the profile, by this variable. It is empty for 'central', which leaves the calls
+  # as they were.
+  VBP_SNAPSHOTS_PROFILE: "${{ vars.VANILLABP_SNAPSHOTS_FROM == 'github-packages' && '-Psnapshots-from-github-packages' || '' }}"
+  VBP_PACKAGES_READ_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+concurrency:
+  # A group per pull request. GitHub keeps at most one waiting run per group, and a
+  # newer run takes the place of the one that waits. The replaced run ends as
+  # 'cancelled' without ever starting a job, so its pull request is left with no build
+  # result, and nothing in the interface says that a result is missing.
+  # 'cancel-in-progress: false' only protects the run which is already running.
+  #
+  # With the ref in the group name, a build waits only for another build of the same
+  # pull request, and there the newest commit keeps its run. Sharing the group with the
+  # publish workflow was never needed for this build: it runs 'install' with read
+  # access to the registry and uploads nothing, so it can neither overwrite a snapshot
+  # nor be overwritten by one.
+  group: business-cockpit-operaton-adapter-pr-build-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # The 30 pull request runs from 23 November to 17 December took 5.3 minutes at the
+    # longest and 4.1 in the median, and the builds of the last 30 nights 5.8 at the longest.
+    # 30 minutes is five times the longest. Without a limit a build which stops moving holds
+    # the runner for the six hours GitHub allows. The night calls this workflow, so this
+    # limit holds for its build as well.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      # the Maven the publish of main runs with, see publish-snapshots.yaml for why it is not
+      # the 3.10 of the runner image
+      - name: Use Maven 3.9
+        uses: vanillabp/maven-release-parent/.github/actions/use-maven@main
+      - uses: actions/setup-java@v6
+        with:
+          java-version: 25
+          distribution: temurin
+      # The Maven repository of the newest run on main. 'cache: maven' of setup-java keys on
+      # the POMs alone, and GitHub never writes a key again once it exists. So whatever the
+      # first save lacked, every later run fetched from Maven Central again, and Central
+      # answered with 429. This key carries the run id, so the save at the end of this job
+      # always writes a new entry, and the restore keys find the newest one, also after a
+      # change to a POM.
+      - id: maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ hashFiles('**/pom.xml') }}-${{ github.run_id }}
+          restore-keys: |
+            maven-${{ hashFiles('**/pom.xml') }}-
+            maven-
+      # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
+      - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # 'install' and not 'install verify': install already runs every phase verify has,
+      # so naming both makes Maven walk two lifecycles per module. The tests skip their
+      # second run, the compiler does not, and every javac warning is reported twice. It
+      # stays 'install' because the Quarkus tests load modules from the local repository.
+      - name: Build and test
+        run: mvn -s .github/maven/settings.xml ${VBP_SNAPSHOTS_PROFILE} --batch-mode --no-transfer-progress install
+      # what a failing test printed is in these reports, and for a test booting its
+      # application in a forked JVM it is ONLY in that application's own log file
+      - name: Upload the test reports of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            **/target/surefire-reports/**
+            **/target/failsafe-reports/**
+            **/target/*application*.log
+          retention-days: 7
+          if-no-files-found: ignore
+      # This is the only job of the workflow which writes the Maven cache, so a run writes
+      # it once. It writes on main only: a cache written for a pull request can never be
+      # read by main, it would only push older entries out of the storage of this
+      # repository. Our own snapshots and the marks of failed downloads stay out, so the
+      # cache holds third-party artifacts and our releases.
+      - name: Keep our own snapshots out of the Maven cache
+        if: github.ref == 'refs/heads/main'
+        uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # The key comes from the restore step: the build can write POMs under target, and
+      # hashFiles would then give a different key here.
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}
+
+  # A README with four or more sections gets a table of contents at the top, so a reader sees
+  # at once what the page holds and where to jump. The check needs a checkout and nothing else,
+  # so it answers in seconds, beside the Maven build. It finds a README which has no table of
+  # contents at all; it does not compare the entries with the headings. The script lives in
+  # vanillabp/maven-release-parent, which also runs its self test. The README of this
+  # repository is its own and is not copied from the Camunda 7 extension, so the check is here
+  # although the sync brings most other files.
+  readme-toc-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Every long README has a table of contents
+        uses: vanillabp/maven-release-parent/.github/actions/check-readme-toc@main

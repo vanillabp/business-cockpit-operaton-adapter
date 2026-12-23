@@ -33,6 +33,9 @@
     <module>spring-boot-parent</module>
     <module>spring-boot</module>
     <module>quarkus</module>
+    <!-- this extension next to the Camunda 7 extension, see decision 7 in the repository's
+         DECISIONS.md -->
+    <module>migration-tests</module>
     <!-- last: it judges the reports the modules above produced -->
     <module>test-coverage-report</module>
   </modules>

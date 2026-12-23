@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.vanillabp.businesscockpit</groupId>
+    <artifactId>businesscockpit-operaton-adapter-parent</artifactId>
+    <version>1.0.1-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>businesscockpit-operaton-adapter-migration-tests</artifactId>
+  <packaging>pom</packaging>
+  <name>VanillaBP Business Cockpit adapter for Operaton - Migration tests</name>
+  <description>This extension next to the Business Cockpit extension for Camunda 7 in one application, once per platform, the way an application runs while it moves from Camunda 7 to Operaton.</description>
+
+  <modules>
+    <module>spring-boot</module>
+    <module>quarkus</module>
+  </modules>
+
+  <properties>
+    <!-- this aggregator only: nothing to install, publish or document. Its modules take the
+         platform parents and say the same in their own POMs. -->
+    <maven.install.skip>true</maven.install.skip>
+    <maven.deploy.skip>true</maven.deploy.skip>
+    <skip.central.release>true</skip.central.release>
+    <maven.source.skip>true</maven.source.skip>
+    <maven.javadoc.skip>true</maven.javadoc.skip>
+  </properties>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <!-- the profile 'central-portal' of the release parent brings
+               central-publishing-maven-plugin, which stages every module of the reactor, even
+               one with 'skip.central.release'. The plugin also stops the whole publish when a
+               module assigns no file, so this aggregator leaves itself out here, and each of
+               its modules does the same in its own POM. -->
+          <groupId>org.sonatype.central</groupId>
+          <artifactId>central-publishing-maven-plugin</artifactId>
+          <configuration>
+            <excludeArtifacts>
+              <excludeArtifact>${project.artifactId}</excludeArtifact>
+            </excludeArtifacts>
+          </configuration>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+</project>
