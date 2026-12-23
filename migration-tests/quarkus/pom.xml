@@ -58,16 +58,14 @@
 
   <dependencyManagement>
     <dependencies>
-      <!-- The released Business Cockpit extension for Camunda 7 brings the Camunda 7 engine, and
-           the engine brings spring-beans at the Spring version it was built with. Nothing else
-           here manages that version. In the CIB seven adapter, the same test setup without the
-           jar does not start: the JVM refuses the job executor of the CIB seven engine holder
-           with a VerifyError, for a reason not known yet. So the jar stays, at the newest release
-           of the same Spring line. A later release of the Camunda 7 side leaves the jar out.
-           When camunda7-adapter.version or camunda7-extension.version moves to such a release,
-           this module has to declare spring-beans in test scope itself, or the VerifyError may
-           come back: the entries here manage a version but do not bring back a jar that was
-           left out. Remove them only once the module starts without the jar. -->
+      <!-- The released Camunda 7 adapter and the released Business Cockpit extension for Camunda 7
+           both bring the Camunda 7 engine, and the engine brings spring-beans at the Spring
+           version it was built with. Nothing else here manages that version, so it is raised here
+           to the newest release of the same Spring line. The test does not need the jar. A later
+           release of each of the two leaves it out. The jar is gone as soon as
+           camunda7-adapter.version or camunda7-extension.version moves to such a release; one of
+           them is enough. Remove these entries then. The dependency tree of this module shows
+           whether the jar is still there. -->
       <dependency>
         <groupId>org.springframework</groupId>
         <artifactId>spring-beans</artifactId>
