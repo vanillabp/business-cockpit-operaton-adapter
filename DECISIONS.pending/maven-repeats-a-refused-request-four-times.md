@@ -15,7 +15,7 @@ time, and a build which still fails after four repeats has met more than an hour
 blocks. The other VanillaBP repositories use the same values.
 
 **What this replaces.** Decision 19 in the decision log of the Business Cockpit extension for
-Operaton names `2` in its table and says that the resolver "repeats a request at most twice". Both
+Camunda 7 names `2` in its table and says that the resolver "repeats a request at most twice". Both
 are superseded by this entry. The rest of decision 19 still holds. The entry itself is not edited
 until this one gets its number. The extensions for Operaton and CIB seven get this file through
-their sync, and their decision 1 makes the decisions of the Operaton extension apply there.
+their sync, and their decision 1 makes the decisions of the Camunda 7 extension apply there.
