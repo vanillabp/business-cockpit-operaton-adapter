@@ -47,7 +47,7 @@
     <camunda7-adapter.version>2.0.1</camunda7-adapter.version>
     <camunda7-extension.version>1.0.0</camunda7-extension.version>
     <!-- see dependencyManagement below -->
-    <spring-framework-6.version>6.2.19</spring-framework-6.version>
+    <spring-framework-6.version>7.1.1</spring-framework-6.version>
     <!-- no coverage: the module 'quarkus/deployment' already runs the code of this extension,
          and the Camunda 7 extension is not ours to measure. The empty agent keeps Surefire's
          inherited '@{jacoco.agent}' resolvable. See decision 7 in the repository's
