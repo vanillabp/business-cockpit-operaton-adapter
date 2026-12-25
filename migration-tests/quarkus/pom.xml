@@ -74,6 +74,11 @@
          Camunda7WithoutScalaFeel switches that on. Quarkus builds the application from the
          runtime artifacts of these deployment artifacts, and it keeps the exclusions. See
          decision 7 in the repository's DECISIONS.md. -->
+    <!-- The Camunda 7 engine brings spring-beans, and with it spring-core and spring-jcl. The
+         engine needs them only to read a 'camunda.cfg.xml', and the test configures it without
+         one. So the test does not need these jars, and they are left out of both artifacts which
+         bring the engine. The exclusions can go once camunda7-adapter.version and
+         camunda7-extension.version both name releases which leave the jars out themselves. -->
     <dependency>
       <groupId>io.vanillabp.businesscockpit</groupId>
       <artifactId>businesscockpit-camunda7-adapter-quarkus-deployment</artifactId>
@@ -83,6 +88,10 @@
         <exclusion>
           <groupId>org.camunda.feel</groupId>
           <artifactId>feel-engine</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.springframework</groupId>
+          <artifactId>spring-beans</artifactId>
         </exclusion>
       </exclusions>
     </dependency>
@@ -95,6 +104,10 @@
         <exclusion>
           <groupId>org.camunda.feel</groupId>
           <artifactId>feel-engine</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.springframework</groupId>
+          <artifactId>spring-beans</artifactId>
         </exclusion>
       </exclusions>
     </dependency>

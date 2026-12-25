@@ -56,7 +56,7 @@
          all of Quarkus 3, and this root POM imports no platform BOM. The compiler's
          annotationProcessorPaths below need a version in every module, the shared core and
          the Quarkus modules included, so the version has to stand here. Keep it at the
-         version Spring Boot manages (4.1.3 manages 1.18.48). It stays until Quarkus 4 at the
+         version Spring Boot manages (4.2.1 manages 1.18.48). It stays until Quarkus 4 at the
          earliest: it can go once the Quarkus BOM manages Lombok as well, and the compiler
          takes the version from each module's dependencyManagement
          (annotationProcessorPathsUseDepMgmt). See decision 22 in the Camunda 7 extension's DECISIONS.md. -->
@@ -180,6 +180,10 @@
                compares each entry with the artifactId of the module it runs in. -->
           <groupId>org.sonatype.central</groupId>
           <artifactId>central-publishing-maven-plugin</artifactId>
+          <!-- the version here as well, not only in the release profile: without it every
+               other build asks Maven Central for the plugin's metadata to find a version,
+               and a refusal there (HTTP 429) ends the build -->
+          <version>0.12.0</version>
           <configuration>
             <excludeArtifacts>
               <excludeArtifact>${central.publishing.excluded}</excludeArtifact>

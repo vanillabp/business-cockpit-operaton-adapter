@@ -39,7 +39,7 @@
        of a property. -->
 
   <properties>
-    <spring-boot.version>4.1.3</spring-boot.version>
+    <spring-boot.version>4.2.1</spring-boot.version>
     <!-- not uploaded to Maven Central, because the published POMs are flattened and name
          no parent. The modules below inherit the name, and it does not match them, so they
          are still uploaded. See the root POM. -->

@@ -13,6 +13,27 @@
   <name>VanillaBP Business Cockpit adapter for Operaton - Test coverage report - Spring Boot</name>
   <description>Aggregated test coverage of the extension's platform-neutral core and its Spring Boot module.</description>
 
+  <!-- The parent of this module is the one of the reports, which imports no platform BOM.
+       Without the import below, the report resolved the libraries of the modules it aggregates
+       at the versions each dependency asks for, not at the versions their tests ran with. The
+       version is the one spring-boot-parent/pom.xml names. That POM is published, and this
+       module is not, so the number stands here a second time. Raise both together. -->
+  <properties>
+    <spring-boot.version>4.2.1</spring-boot.version>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-dependencies</artifactId>
+        <version>${spring-boot.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
     <dependency>
       <groupId>io.vanillabp.businesscockpit</groupId>
