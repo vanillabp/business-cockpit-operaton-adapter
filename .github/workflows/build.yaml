@@ -77,6 +77,10 @@ jobs:
             maven-
       # the cache above can hold old snapshots of our own, so they go and Maven fetches the newest
       - uses: vanillabp/maven-release-parent/.github/actions/forget-cached-snapshots@main
+      # every file of the local repository newer than this mark was fetched by this job
+      - uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: mark
       # 'install' and not 'install verify': install already runs every phase verify has,
       # so naming both makes Maven walk two lifecycles per module. The tests skip their
       # second run, the compiler does not, and every javac warning is reported twice. It
@@ -111,6 +115,12 @@ jobs:
         with:
           path: ~/.m2/repository
           key: ${{ steps.maven-cache.outputs.cache-primary-key }}
+      # also after a failed build: a 429 of Maven Central is the case to measure
+      - name: Count what Maven fetched past the cache
+        if: always()
+        uses: vanillabp/maven-release-parent/.github/actions/count-fetched-artifacts@main
+        with:
+          step: report
 
   # A README with four or more sections gets a table of contents at the top, so a reader sees
   # at once what the page holds and where to jump. The check needs a checkout and nothing else,
