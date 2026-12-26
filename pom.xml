@@ -52,12 +52,11 @@
     <version.java>21</version.java>
     <maven.compiler.release>21</maven.compiler.release>
     <jacoco.version>0.8.16</jacoco.version>
-    <!-- A pin of our own, although Spring Boot manages Lombok: the Quarkus BOM does not, in
-         all of Quarkus 3, and this root POM imports no platform BOM. The compiler's
+    <!-- A pin of our own, although Spring Boot manages Lombok: the Quarkus BOM does not, not
+         even in Quarkus 4, and this root POM imports no platform BOM. The compiler's
          annotationProcessorPaths below need a version in every module, the shared core and
          the Quarkus modules included, so the version has to stand here. Keep it at the
-         version Spring Boot manages (4.2.1 manages 1.18.48). It stays until Quarkus 4 at the
-         earliest: it can go once the Quarkus BOM manages Lombok as well, and the compiler
+         version Spring Boot manages (4.2.1 manages 1.18.48). It can go once the Quarkus BOM manages Lombok as well, and the compiler
          takes the version from each module's dependencyManagement
          (annotationProcessorPathsUseDepMgmt). See decision 22 in the Camunda 7 extension's DECISIONS.md. -->
     <lombok.version>1.18.48</lombok.version>
