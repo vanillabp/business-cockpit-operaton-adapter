@@ -95,6 +95,9 @@ recipeList:
       oldFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.quarkus.it.Camunda7ProcessVersionTest
       newFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.quarkus.it.OperatonProcessVersionTest
   - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.quarkus.it.Camunda7TrailTest
+      newFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.quarkus.it.OperatonTrailTest
+  - org.openrewrite.java.ChangeType:
       oldFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.quarkus.it.Camunda7UnclaimedProcessesTest
       newFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.quarkus.it.OperatonUnclaimedProcessesTest
   - org.openrewrite.java.ChangeType:
@@ -130,6 +133,9 @@ recipeList:
   - org.openrewrite.java.ChangeType:
       oldFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.springboot.test.Camunda7SuspensionTest
       newFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.springboot.test.OperatonSuspensionTest
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.springboot.test.Camunda7TrailTest
+      newFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.springboot.test.OperatonTrailTest
   - org.openrewrite.java.ChangeType:
       oldFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.springboot.test.Camunda7TwoAdapterIdsTest
       newFullyQualifiedTypeName: io.vanillabp.cockpit.camunda7.springboot.test.OperatonTwoAdapterIdsTest
