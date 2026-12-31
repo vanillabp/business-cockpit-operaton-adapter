@@ -9,6 +9,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.operaton.bpm.engine.ProcessEngine;
@@ -34,6 +35,7 @@ import io.vanillabp.operaton.OperatonAdapter;
 import io.vanillabp.operaton.api.OperatonEngineFacts;
 import io.vanillabp.operaton.api.OperatonMultiInstances;
 import io.vanillabp.operaton.api.OperatonTaskDefinitions;
+import io.vanillabp.operaton.wiring.OperatonEngineCall;
 
 /**
  * What one configured Operaton engine can be asked about a task or a workflow.
@@ -111,6 +113,18 @@ public class OperatonCockpitBridge implements BusinessCockpitBpmsBridge {
   }
 
   /**
+   * An engine on a data source of its own commits after the end was reported. If that commit fails, the
+   * workflow runs on. An engine on the data source of the application ends the workflow in the
+   * transaction the end is written in, so both are rolled back together.
+   */
+  @Override
+  public boolean aReportedEndMayBeRolledBack() {
+
+    return !engineFacts.joinsTheApplicationTransaction();
+
+  }
+
+  /**
    * What the cockpit shows about a user task: the values of the event being reported, or the
    * values of now where the application asks about the task.
    */
@@ -131,7 +145,9 @@ public class OperatonCockpitBridge implements BusinessCockpitBpmsBridge {
                     .createTaskQuery()
                     .taskId(userTask.userTaskId())
                     .singleResult())
-            .map(running -> prefillOfTheRunningTask(running, userTask.bpmnProcessId())));
+            .map(running -> prefillOfTheRunningTask(running, userTask.bpmnProcessId())),
+        OperatonCockpitBridge::foundOrNot,
+        "the user task '{}' and what is known about it", userTask.userTaskId());
 
   }
 
@@ -159,7 +175,7 @@ public class OperatonCockpitBridge implements BusinessCockpitBpmsBridge {
               new WorkflowDetailsPrefill(
                   versionOf(instance.getProcessDefinitionId()), instance.getBusinessKey(), processNameOf(
                       definition, workflow.bpmnProcessId()), instance.getStartUserId()));
-    });
+    }, OperatonCockpitBridge::foundOrNot, "the workflow '{}' in the history", workflow.workflowId());
 
   }
 
@@ -196,7 +212,9 @@ public class OperatonCockpitBridge implements BusinessCockpitBpmsBridge {
                 scope.adapterId(), workflowModuleId, bpmnProcessId, scope
                     .processVersionOf(
                         instance.getProcessDefinitionId()), workflowAggregateId, instance.getId()))
-        .toList());
+        .toList(),
+        workflows -> "workflows %s".formatted(workflows.stream().map(WorkflowReference::workflowId).toList()),
+        "the workflows of BPMN process '{}' by their business key", bpmnProcessId);
 
   }
 
@@ -226,7 +244,11 @@ public class OperatonCockpitBridge implements BusinessCockpitBpmsBridge {
             .stream()
             .map(task -> referenceOf(task, workflowModuleId, bpmnProcessId, workflowAggregateId))
             .flatMap(Optional::stream)
-            .toList());
+            .toList(),
+        tasks -> "user tasks %s".formatted(tasks.stream().map(UserTaskReference::userTaskId).toList()),
+        "the open user tasks by the business key of their workflow{}", (userTaskIds == null) || userTaskIds.isEmpty()
+            ? ""
+            : ", only %s".formatted(userTaskIds));
 
   }
 
@@ -253,7 +275,9 @@ public class OperatonCockpitBridge implements BusinessCockpitBpmsBridge {
     return inOneEngineCommand(
         () -> Optional
             .ofNullable(theTask.singleResult())
-            .flatMap(task -> referenceOf(task, workflowModuleId, bpmnProcessId, workflowAggregateId)));
+            .flatMap(task -> referenceOf(task, workflowModuleId, bpmnProcessId, workflowAggregateId)),
+        OperatonCockpitBridge::foundOrNot,
+        "the open user task '{}' by the business key of its workflow", userTaskId);
 
   }
 
@@ -456,15 +480,37 @@ public class OperatonCockpitBridge implements BusinessCockpitBpmsBridge {
     * engine's services. The engine reuses a command context which is already open, so wrapping
     * them makes the five share one session and one transaction instead of taking one apiece.
    *
+   * <p>
+    * The trail names the command as one question. Its answer is said in ids, never in the values
+    * which were read.
+   *
    * @param reads What is to be read while that command is open
+   * @param answer Says what the trail names of the answer
+   * @param what What is read, in the words of the trail
+   * @param names The ids and names in those words
    * @return Whatever those reads produced
    */
   private <T> T inOneEngineCommand(
-      final Supplier<T> reads) {
+      final Supplier<T> reads,
+      final Function<T, String> answer,
+      final String what,
+      final Object... names) {
 
-    return ((ProcessEngineConfigurationImpl) engine.getProcessEngineConfiguration())
-        .getCommandExecutorTxRequired()
-        .execute(commandContext -> reads.get());
+    return OperatonEngineCall
+        .ask(
+            () -> ((ProcessEngineConfigurationImpl) engine.getProcessEngineConfiguration())
+                .getCommandExecutorTxRequired()
+                .execute(commandContext -> reads.get()),
+            answer, what, names);
+
+  }
+
+  private static String foundOrNot(
+      final Optional<?> answer) {
+
+    return answer.isPresent()
+        ? "found"
+        : "the engine does not hold it";
 
   }
 

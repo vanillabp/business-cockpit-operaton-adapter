@@ -19,15 +19,20 @@ import org.operaton.bpm.engine.impl.interceptor.CommandContextListener;
 import org.operaton.bpm.engine.impl.persistence.entity.ExecutionEntity;
 import org.operaton.bpm.engine.impl.persistence.entity.TaskEntity;
 import org.operaton.bpm.engine.impl.util.ClockUtil;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
+import io.vanillabp.cockpit.extension.outbox.BusinessCockpitOperations;
 import io.vanillabp.cockpit.extension.spi.BusinessCockpitEventPublisher;
 import io.vanillabp.cockpit.extension.spi.EventTransaction;
 import io.vanillabp.cockpit.extension.spi.UserTaskEventKind;
 import io.vanillabp.cockpit.extension.spi.UserTaskReference;
 import io.vanillabp.cockpit.extension.spi.WorkflowEventKind;
 import io.vanillabp.cockpit.extension.spi.WorkflowReference;
+import io.vanillabp.cockpit.extension.spi.observability.CockpitStep;
+import io.vanillabp.cockpit.extension.spi.observability.ReportLogContext;
+import io.vanillabp.integration.spi.observability.BpmsStep;
+import io.vanillabp.integration.spi.observability.DebugTrail;
+import io.vanillabp.integration.spi.observability.LogContext;
+import io.vanillabp.operaton.wiring.OperatonEngineCall;
 
 /**
  * What one configured Operaton engine reports to the Business Cockpit.
@@ -53,7 +58,8 @@ import io.vanillabp.cockpit.extension.spi.WorkflowReference;
  */
 public class OperatonCockpitEvents {
 
-  private static final Logger logger = LoggerFactory.getLogger(OperatonCockpitEvents.class);
+  /** Why an instance without a business key is not reported, for the trail. */
+  private static final String WITHOUT_BUSINESS_KEY = "the process instance of BPMN process '{}' has no business key, so there is no workflow aggregate to report it for";
 
   private final OperatonScope scope;
 
@@ -159,15 +165,85 @@ public class OperatonCockpitEvents {
     if (reference.isEmpty()) {
       return;
     }
-    eventBeingReported
-        .whileReporting(
-            task,
-            () -> publisher
-                .get()
-                .publishUserTaskEvent(
-                    reference.get(), kind, "%s#%s".formatted(task.getId(), task.getEventName()), OffsetDateTime
-                        .now(),
-                    transaction()));
+    try (var ignored = ReportLogContext.of(reference.get())) {
+      whileTheEngineWaits(
+          () -> eventBeingReported
+              .whileReporting(
+                  task,
+                  () -> publisher
+                      .get()
+                      .publishUserTaskEvent(
+                          reference.get(), kind, "%s#%s".formatted(task.getId(), task.getEventName()), OffsetDateTime
+                              .now(),
+                          transaction())),
+          "task listener event '{}' of '{}'", task.getEventName(), bpmnTaskId);
+    }
+
+  }
+
+  /**
+   * Reports one event and writes into the trail that the engine handed it over and what the engine
+   * got back. The engine calls a listener and a history handler in the middle of its command, so an
+   * exception ends that command.
+   *
+   * @param report Reports the event
+   * @param event What the engine handed over, with a <code>{}</code> for each name
+   * @param names The names
+   */
+  private static void whileTheEngineWaits(
+      final Runnable report,
+      final String event,
+      final Object... names) {
+
+    DebugTrail.step(BpmsStep.RECEIVED_FROM_BPMS, event, names);
+    try {
+      report.run();
+    } catch (final RuntimeException | Error e) {
+      DebugTrail
+          .step(
+              BpmsStep.HANDED_BACK_TO_BPMS, "an exception, so the engine rolls its command back: {}", e
+                  .getClass()
+                  .getName());
+      throw e;
+    }
+    DebugTrail.step(BpmsStep.HANDED_BACK_TO_BPMS, "the engine goes on");
+
+  }
+
+  /**
+   * Writes into the trail that an event of a user task is not reported. Nothing is looked up for the
+   * line, because nobody may read it.
+   */
+  private void userTaskIsSkipped(
+      final DelegateTask task,
+      final String workflowAggregateId,
+      final String why,
+      final Object... names) {
+
+    try (var ignored = LogContext
+        .open(BusinessCockpitOperations.PUBLISH_USER_TASK_EVENT, null, null, workflowAggregateId)
+        .with(LogContext.ADAPTER, scope.adapterId())
+        .with(LogContext.WORKFLOW_ID, task.getProcessInstanceId())
+        .with(LogContext.TASK_ID, task.getId())) {
+      DebugTrail.step(BpmsStep.RECEIVED_FROM_BPMS, "task listener event '{}'", task.getEventName());
+      DebugTrail.step(CockpitStep.REPORT_SKIPPED, why, names);
+    }
+
+  }
+
+  /** The same for a history event of a process instance. */
+  private void workflowIsSkipped(
+      final HistoricProcessInstanceEventEntity event,
+      final String why,
+      final Object... names) {
+
+    try (var ignored = LogContext
+        .open(BusinessCockpitOperations.PUBLISH_WORKFLOW_EVENT, null, null, event.getBusinessKey())
+        .with(LogContext.ADAPTER, scope.adapterId())
+        .with(LogContext.WORKFLOW_ID, event.getProcessInstanceId())) {
+      DebugTrail.step(BpmsStep.RECEIVED_FROM_BPMS, "history event '{}' of the process instance", event.getEventType());
+      DebugTrail.step(CockpitStep.REPORT_SKIPPED, why, names);
+    }
 
   }
 
@@ -191,11 +267,17 @@ public class OperatonCockpitEvents {
       final String suspendedBy) {
 
     referenceOf(task, bpmnTaskId, taskDefinition)
-        .ifPresent(reference -> publisher
-            .get()
-            .publishUserTaskSuspension(
-                reference, kind, suspensionEventIdOf(task.getId(), kind, timestamp), timestamp, suspendedBy,
-                transaction()));
+        .ifPresent(reference -> {
+          try (var ignored = ReportLogContext.of(reference)) {
+            whileTheEngineWaits(
+                () -> publisher
+                    .get()
+                    .publishUserTaskSuspension(
+                        reference, kind, suspensionEventIdOf(task.getId(), kind, timestamp), timestamp, suspendedBy,
+                        transaction()),
+                "the process instance of the open user task is {} now", kind);
+          }
+        });
 
   }
 
@@ -214,19 +296,18 @@ public class OperatonCockpitEvents {
     final var process = processes
         .resolve(scope, definition.getTenantId(), definition.getKey());
     if (process.isEmpty()) {
-      logger
-          .debug(
-              "Operaton[{}]: not reporting user task '{}': no @WorkflowService of this application claims its process definition '{}'",
-              scope.adapterId(), task.getId(), definition.getKey());
+      userTaskIsSkipped(
+          task, execution.getBusinessKey(),
+          "no @WorkflowService of this application claims the process definition '{}'", definition.getKey());
       return Optional.empty();
     }
 
     final var workflowAggregateId = execution.getBusinessKey();
     if (workflowAggregateId == null) {
-      logger
-          .debug(
-              "Operaton[{}]: not reporting user task '{}' of BPMN process '{}': the process instance carries no business key, so there is no workflow aggregate to report it for",
-              scope.adapterId(), task.getId(), process.get().bpmnProcessId());
+      userTaskIsSkipped(
+          task, null,
+          "the process instance of BPMN process '{}' has no business key, so there is no workflow aggregate to report it for",
+          process.get().bpmnProcessId());
       return Optional.empty();
     }
 
@@ -254,12 +335,16 @@ public class OperatonCockpitEvents {
     final var process = processes
         .resolve(scope, event.getTenantId(), event.getProcessDefinitionKey());
     if (process.isEmpty()) {
+      workflowIsSkipped(
+          event, "no @WorkflowService of this application claims the process definition '{}'", event
+              .getProcessDefinitionKey());
       return;
     }
     // the cockpit shows business cases. A called process which shares its caller's workflow
     // aggregate is a step of the caller's case, and one with an aggregate of its own is a case
     // of its own. See decision 3 in the Camunda 7 extension's DECISIONS.md
     if (isAStepOfItsCaller(event)) {
+      workflowIsSkipped(event, "the process instance is a step of the case which called it");
       return;
     }
     final var workflowAggregateId = event.getBusinessKey();
@@ -267,10 +352,7 @@ public class OperatonCockpitEvents {
       if (kind == WorkflowEventKind.CREATED) {
         rememberTheStartOfAnUnnamedWorkflow(event);
       }
-      logger
-          .debug(
-              "Operaton[{}]: not reporting workflow '{}' of BPMN process '{}': the process instance carries no business key, so there is no workflow aggregate to report it for",
-              scope.adapterId(), event.getProcessInstanceId(), process.get().bpmnProcessId());
+      workflowIsSkipped(event, WITHOUT_BUSINESS_KEY, process.get().bpmnProcessId());
       return;
     }
 
@@ -292,13 +374,17 @@ public class OperatonCockpitEvents {
                 .processVersionOf(
                     event.getProcessDefinitionId()), workflowAggregateId, event
                         .getProcessInstanceId());
-    eventBeingReported
-        .whileReporting(
-            event,
-            () -> publisher
-                .get()
-                .publishWorkflowEvent(
-                    reference, reportedKind, event.getId(), timestamp, transaction()));
+    try (var ignored = ReportLogContext.of(reference)) {
+      whileTheEngineWaits(
+          () -> eventBeingReported
+              .whileReporting(
+                  event,
+                  () -> publisher
+                      .get()
+                      .publishWorkflowEvent(
+                          reference, reportedKind, event.getId(), timestamp, transaction())),
+          "history event '{}' of the process instance", event.getEventType());
+    }
 
   }
 
@@ -329,14 +415,14 @@ public class OperatonCockpitEvents {
     final var process = processes
         .resolve(scope, event.getTenantId(), event.getProcessDefinitionKey());
     if (process.isEmpty()) {
+      workflowIsSkipped(
+          event, "no @WorkflowService of this application claims the process definition '{}'", event
+              .getProcessDefinitionKey());
       return;
     }
     final var workflowAggregateId = event.getBusinessKey();
     if (workflowAggregateId == null) {
-      logger
-          .debug(
-              "Operaton[{}]: not reporting the suspension of workflow '{}' of BPMN process '{}': the process instance carries no business key, so there is no workflow aggregate to report it for",
-              scope.adapterId(), event.getProcessInstanceId(), process.get().bpmnProcessId());
+      workflowIsSkipped(event, WITHOUT_BUSINESS_KEY, process.get().bpmnProcessId());
       return;
     }
 
@@ -347,12 +433,18 @@ public class OperatonCockpitEvents {
     final var userTaskKind = kind == WorkflowEventKind.SUSPENDED
         ? UserTaskEventKind.SUSPENDED
         : UserTaskEventKind.ACTIVATED;
-    for (final var task : command.getTaskManager().findTasksByProcessInstanceId(event.getProcessInstanceId())) {
+    final var openTasks = OperatonEngineCall
+        .ask(
+            () -> command.getTaskManager().findTasksByProcessInstanceId(event.getProcessInstanceId()),
+            tasks -> "%d user task(s)".formatted(tasks.size()),
+            "the open user tasks of process instance '{}', which is {} now", event.getProcessInstanceId(), kind);
+    for (final var task : openTasks) {
       cockpitListenerOf(task)
           .ifPresent(listener -> listener.reportSuspension(task, userTaskKind, timestamp, suspendedBy));
     }
 
     if (isAStepOfItsCaller(event)) {
+      workflowIsSkipped(event, "the process instance is a step of the case which called it");
       return;
     }
     final var reference = new WorkflowReference(
@@ -361,11 +453,15 @@ public class OperatonCockpitEvents {
                 .processVersionOf(
                     event.getProcessDefinitionId()), workflowAggregateId, event
                         .getProcessInstanceId());
-    publisher
-        .get()
-        .publishWorkflowSuspension(
-            reference, kind, suspensionEventIdOf(event.getProcessInstanceId(), kind, timestamp), timestamp,
-            suspendedBy, transaction());
+    try (var ignored = ReportLogContext.of(reference)) {
+      whileTheEngineWaits(
+          () -> publisher
+              .get()
+              .publishWorkflowSuspension(
+                  reference, kind, suspensionEventIdOf(event.getProcessInstanceId(), kind, timestamp), timestamp,
+                  suspendedBy, transaction()),
+          "the process instance is {} now", kind);
+    }
 
   }
 
@@ -397,7 +493,11 @@ public class OperatonCockpitEvents {
         .equals(jobDefinition.getJobType())) {
       return null;
     }
-    final var batch = command.getBatchManager().findBatchById(jobDefinition.getJobConfiguration());
+    final var batch = OperatonEngineCall
+        .ask(
+            () -> command.getBatchManager().findBatchById(jobDefinition.getJobConfiguration()),
+            found -> found == null ? "no batch" : "the batch",
+            "the batch '{}' which suspends or activates process instances", jobDefinition.getJobConfiguration());
     return batch == null
         ? null
         : batch.getCreateUserId();
