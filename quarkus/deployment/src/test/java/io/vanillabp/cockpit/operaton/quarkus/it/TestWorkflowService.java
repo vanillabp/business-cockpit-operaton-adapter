@@ -3,6 +3,7 @@ package io.vanillabp.cockpit.operaton.quarkus.it;
 import java.util.List;
 import java.util.Map;
 
+import io.vanillabp.spi.cockpit.BusinessCockpitService;
 import io.vanillabp.spi.cockpit.details.DetailsEvent;
 import io.vanillabp.spi.cockpit.usertask.PrefilledUserTaskDetails;
 import io.vanillabp.spi.cockpit.usertask.UserTaskDetails;
@@ -108,6 +109,9 @@ public class TestWorkflowService {
   public static final String WORKFLOW_OF_THE_LATER = "the case as a later model asks for it";
 
   @Inject
+  BusinessCockpitService<TestAggregate> businessCockpitService;
+
+  @Inject
   ProcessService<TestAggregate> processService;
 
   /**
@@ -116,6 +120,15 @@ public class TestWorkflowService {
   public ProcessService<TestAggregate> processes() {
 
     return processService;
+
+  }
+
+  /**
+   * @return The cockpit service, so that a test can report a change of its own
+   */
+  public BusinessCockpitService<TestAggregate> businessCockpit() {
+
+    return businessCockpitService;
 
   }
 
